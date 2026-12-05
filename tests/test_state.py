@@ -18,7 +18,7 @@ def test_incomplete_chord_emits_no_motion_or_clicks():
     press_activation(state, output, skip=(config.activation_buttons[-1],))
 
     state.handle_event(absolute(config.move_x_axis, 32767), output)
-    state.handle_event(key(config.left_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
     state.tick(output)
 
     assert not state.active
@@ -66,8 +66,8 @@ def test_click_buttons_press_hold_release_and_ignore_repeats():
     press_activation(state, output)
 
     for source, target in (
-        (config.left_click_button, ecodes.BTN_LEFT),
-        (config.right_click_button, ecodes.BTN_RIGHT),
+        (config.left_click_sources[0].code, ecodes.BTN_LEFT),
+        (config.right_click_sources[0].code, ecodes.BTN_RIGHT),
     ):
         state.handle_event(key(source, 1), output)
         state.handle_event(key(source, 2), output)
@@ -78,13 +78,53 @@ def test_click_buttons_press_hold_release_and_ignore_repeats():
         assert target not in state.held_mouse_buttons
 
 
+def test_analog_and_digital_click_alternatives_form_one_or_group():
+    config = make_config()
+    state = pm.MouseState(config)
+    output = FakeOutput()
+    press_activation(state, output)
+    pressed = (ecodes.EV_KEY, ecodes.BTN_RIGHT, 1)
+    released = (ecodes.EV_KEY, ecodes.BTN_RIGHT, 0)
+
+    state.handle_event(absolute(ecodes.ABS_RZ, 0), output)
+    assert output.writes == []
+    state.handle_event(absolute(ecodes.ABS_RZ, 1), output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 100), output)
+    state.handle_event(key(ecodes.BTN_TR2), output)
+    assert output.writes.count(pressed) == 1
+
+    state.handle_event(absolute(ecodes.ABS_RZ, 0), output)
+    assert released not in output.writes
+    state.handle_event(key(ecodes.BTN_TR2, 0), output)
+    assert output.writes.count(released) == 1
+    assert not state.held_mouse_buttons
+
+
+def test_initially_held_analog_click_requires_release_before_clicking():
+    config = make_config()
+    state = pm.MouseState(config, initial_axis_values={ecodes.ABS_RZ: 20})
+    output = FakeOutput()
+
+    press_activation(state, output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 100), output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 0), output)
+    assert output.writes == []
+
+    state.handle_event(absolute(ecodes.ABS_RZ, 1), output)
+    state.handle_event(absolute(ecodes.ABS_RZ, -1), output)
+    assert output.writes == [
+        (ecodes.EV_KEY, ecodes.BTN_RIGHT, 1),
+        (ecodes.EV_KEY, ecodes.BTN_RIGHT, 0),
+    ]
+
+
 def test_clicks_are_ignored_outside_chord():
     config = make_config()
     state = pm.MouseState(config)
     output = FakeOutput()
 
-    state.handle_event(key(config.left_click_button), output)
-    state.handle_event(key(config.right_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
+    state.handle_event(key(config.right_click_sources[0].code), output)
 
     assert output.writes == []
 
@@ -94,8 +134,8 @@ def test_releasing_any_chord_button_releases_held_mouse_buttons():
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
-    state.handle_event(key(config.left_click_button), output)
-    state.handle_event(key(config.right_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
+    state.handle_event(key(config.right_click_sources[0].code), output)
 
     state.handle_event(key(config.activation_buttons[-1], 0), output)
 
@@ -104,12 +144,30 @@ def test_releasing_any_chord_button_releases_held_mouse_buttons():
     assert (ecodes.EV_KEY, ecodes.BTN_RIGHT, 0) in output.writes
 
 
+def test_held_analog_click_does_not_retrigger_on_reactivation():
+    config = make_config()
+    state = pm.MouseState(config)
+    output = FakeOutput()
+    press_activation(state, output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 1), output)
+
+    state.handle_event(key(config.activation_buttons[0], 0), output)
+    assert not state.held_mouse_buttons
+    state.handle_event(key(config.activation_buttons[0]), output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 2), output)
+    assert output.writes.count((ecodes.EV_KEY, ecodes.BTN_RIGHT, 1)) == 1
+
+    state.handle_event(absolute(ecodes.ABS_RZ, 0), output)
+    state.handle_event(absolute(ecodes.ABS_RZ, 1), output)
+    assert output.writes.count((ecodes.EV_KEY, ecodes.BTN_RIGHT, 1)) == 2
+
+
 def test_activation_repeat_does_not_retrigger_transition():
     config = make_config()
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
-    state.handle_event(key(config.left_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
 
     state.handle_event(key(config.activation_buttons[0], 2), output)
 
@@ -182,8 +240,8 @@ def test_toggle_deactivation_releases_held_mouse_buttons():
     output = FakeOutput()
     press_activation(state, output)
     release_activation(state, output)
-    state.handle_event(key(config.left_click_button), output)
-    state.handle_event(key(config.right_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
+    state.handle_event(key(config.right_click_sources[0].code), output)
 
     press_activation(state, output)
 
@@ -209,7 +267,7 @@ def test_shutdown_releases_buttons_and_clears_state():
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
-    state.handle_event(key(config.left_click_button), output)
+    state.handle_event(key(config.left_click_sources[0].code), output)
     state.handle_event(absolute(config.move_x_axis, 32767), output)
 
     state.shutdown(output)

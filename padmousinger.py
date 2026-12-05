@@ -52,7 +52,7 @@ DEFAULTS = {
         "move_x_axis": "ABS_RX",
         "move_y_axis": "ABS_RY",
         "left_click_button": "BTN_TR",
-        "right_click_button": "BTN_TR2",
+        "right_click_button": "BTN_TR2 | ABS_RZ",
     },
     "movement": {
         "deadzone": "0.15",
@@ -103,6 +103,12 @@ class DeviceDisconnected(DeviceError):
 
 
 @dataclasses.dataclass(frozen=True)
+class ClickSource:
+    event_type: int
+    code: int
+
+
+@dataclasses.dataclass(frozen=True)
 class ButtonKeyMapping:
     source: int
     target: int
@@ -131,8 +137,8 @@ class Config:
     activation_buttons: tuple[int, ...]
     move_x_axis: int
     move_y_axis: int
-    left_click_button: int
-    right_click_button: int
+    left_click_sources: tuple[ClickSource, ...]
+    right_click_sources: tuple[ClickSource, ...]
     deadzone: float
     speed: float
     max_speed: float
@@ -218,6 +224,35 @@ def _split_button_names(value: str) -> list[str]:
     return names
 
 
+def _parse_click_sources(value: str, setting: str) -> tuple[ClickSource, ...]:
+    _require_evdev()
+    names = [item.strip() for item in value.split("|")]
+    if not names or any(not name for name in names):
+        raise ConfigError(
+            f"{setting}: expected one or more BTN_* or ABS_* names separated by '|'"
+        )
+
+    sources = []
+    for name in names:
+        normalized = name.upper()
+        if normalized.startswith("BTN_"):
+            event_type = ecodes.EV_KEY
+            prefix = "BTN_"
+        elif normalized.startswith("ABS_"):
+            event_type = ecodes.EV_ABS
+            prefix = "ABS_"
+        else:
+            raise ConfigError(
+                f"{setting}: expected BTN_* or ABS_* source names separated by "
+                f"'|', got {name!r}"
+            )
+        sources.append(ClickSource(event_type, _event_code(name, prefix, setting)))
+
+    if len(set(sources)) != len(sources):
+        raise ConfigError(f"{setting} contains duplicate sources")
+    return tuple(sources)
+
+
 def _split_mapping_entries(value: str) -> list[str]:
     """Split comma- and newline-separated source:target mapping entries."""
     return [item.strip() for item in re.split(r"[,\n]", value) if item.strip()]
@@ -232,6 +267,15 @@ def _mapping_pair(entry: str, setting: str) -> tuple[str, str]:
     return source.strip(), target.strip()
 
 
+def _key_event_code(name: str, setting: str) -> int:
+    aliases = {
+        "SUPER_L": "KEY_LEFTMETA",
+        "KEY_SUPER_L": "KEY_LEFTMETA",
+    }
+    normalized = name.strip().upper()
+    return _event_code(aliases.get(normalized, normalized), "KEY_", setting)
+
+
 def _parse_button_mappings(value: str) -> tuple[ButtonKeyMapping, ...]:
     mappings = []
     for entry in _split_mapping_entries(value):
@@ -239,7 +283,7 @@ def _parse_button_mappings(value: str) -> tuple[ButtonKeyMapping, ...]:
         mappings.append(
             ButtonKeyMapping(
                 _event_code(source, "BTN_", "keyboard.button_map"),
-                _event_code(target, "KEY_", "keyboard.button_map"),
+                _key_event_code(target, "keyboard.button_map"),
             )
         )
     return tuple(mappings)
@@ -267,7 +311,7 @@ def _parse_axis_mappings(value: str) -> tuple[AxisKeyMapping, ...]:
             AxisKeyMapping(
                 axis,
                 direction,
-                _event_code(target, "KEY_", "keyboard.axis_map"),
+                _key_event_code(target, "keyboard.axis_map"),
             )
         )
     return tuple(mappings)
@@ -305,12 +349,15 @@ def _validate_mappings(
     axis_mappings: tuple[AxisKeyMapping, ...],
     relative_mappings: tuple[AxisRelativeMapping, ...],
     activation: tuple[int, ...],
-    click_buttons: tuple[int, int],
+    click_sources: tuple[ClickSource, ...],
     movement_axes: tuple[int, int],
 ) -> None:
     button_sources = [mapping.source for mapping in button_mappings]
     if len(set(button_sources)) != len(button_sources):
         raise ConfigError("keyboard.button_map contains duplicate source buttons")
+    click_buttons = {
+        source.code for source in click_sources if source.event_type == ecodes.EV_KEY
+    }
     reserved_buttons = set(activation).union(click_buttons)
     if reserved_buttons.intersection(button_sources):
         raise ConfigError(
@@ -328,6 +375,14 @@ def _validate_mappings(
         raise ConfigError(
             "Keyboard/mouse-mapped axes cannot also be pointer movement axes"
         )
+
+    click_axes = {
+        source.code for source in click_sources if source.event_type == ecodes.EV_ABS
+    }
+    if click_axes.intersection(movement_axes):
+        raise ConfigError("Click axes cannot also be pointer movement axes")
+    if click_axes.intersection(mapped_axes):
+        raise ConfigError("Click axes cannot also be keyboard/mouse-mapped axes")
 
     targets = [mapping.target for mapping in button_mappings + axis_mappings]
     if len(set(targets)) != len(targets):
@@ -388,19 +443,20 @@ def load_config(path: os.PathLike[str] | str) -> Config:
     if move_x_axis == move_y_axis:
         raise ConfigError("move_x_axis and move_y_axis must be different")
 
-    left_click = _event_code(
-        value("mapping", "left_click_button"),
-        "BTN_",
-        "mapping.left_click_button",
+    left_click = _parse_click_sources(
+        value("mapping", "left_click_button"), "mapping.left_click_button"
     )
-    right_click = _event_code(
-        value("mapping", "right_click_button"),
-        "BTN_",
-        "mapping.right_click_button",
+    right_click = _parse_click_sources(
+        value("mapping", "right_click_button"), "mapping.right_click_button"
     )
-    if left_click == right_click:
-        raise ConfigError("Left and right click buttons must be different")
-    if set(activation).intersection((left_click, right_click)):
+    if set(left_click).intersection(right_click):
+        raise ConfigError("Left and right click sources must not overlap")
+    click_buttons = {
+        source.code
+        for source in left_click + right_click
+        if source.event_type == ecodes.EV_KEY
+    }
+    if set(activation).intersection(click_buttons):
         raise ConfigError("Click buttons cannot also be activation buttons")
 
     button_mappings = _parse_button_mappings(value("keyboard", "button_map"))
@@ -411,7 +467,7 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         axis_mappings,
         relative_mappings,
         activation,
-        (left_click, right_click),
+        left_click + right_click,
         (move_x_axis, move_y_axis),
     )
 
@@ -581,8 +637,8 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         activation_buttons=activation,
         move_x_axis=move_x_axis,
         move_y_axis=move_y_axis,
-        left_click_button=left_click,
-        right_click_button=right_click,
+        left_click_sources=left_click,
+        right_click_sources=right_click,
         deadzone=deadzone,
         speed=speed,
         max_speed=max_speed,
@@ -622,6 +678,16 @@ class MouseState:
         self._toggle_armed = True
         self._held_mouse: set[int] = set()
         self._held_keyboard: set[int] = set()
+        self._pressed_click_sources: set[ClickSource] = set()
+        self._click_targets: dict[ClickSource, int] = {}
+        self._click_source_groups: dict[int, frozenset[ClickSource]] = {}
+        for sources, target in (
+            (config.left_click_sources, ecodes.BTN_LEFT),
+            (config.right_click_sources, ecodes.BTN_RIGHT),
+        ):
+            self._click_source_groups[target] = frozenset(sources)
+            for source in sources:
+                self._click_targets[source] = target
         self._button_keys = {
             mapping.source: mapping.target for mapping in config.button_mappings
         }
@@ -653,6 +719,9 @@ class MouseState:
             math.radians(config.direction_reset_angle)
         )
         for axis, raw_value in (initial_axis_values or {}).items():
+            source = ClickSource(ecodes.EV_ABS, axis)
+            if source in self._click_targets and raw_value > 0:
+                self._pressed_click_sources.add(source)
             if axis in self._axes:
                 self._axes[axis] = self._axis_ranges[axis].normalize(raw_value)
 
@@ -675,6 +744,30 @@ class MouseState:
 
     def _write_button(self, output: UInput, mouse_button: int, value: int) -> None:
         output.write(ecodes.EV_KEY, mouse_button, value)
+
+    def _update_click_source(
+        self, source: ClickSource, pressed: bool, output: UInput
+    ) -> None:
+        mouse_button = self._click_targets[source]
+        sources = self._click_source_groups[mouse_button]
+        was_pressed = bool(sources.intersection(self._pressed_click_sources))
+        if pressed:
+            self._pressed_click_sources.add(source)
+        else:
+            self._pressed_click_sources.discard(source)
+        is_pressed = bool(sources.intersection(self._pressed_click_sources))
+        if was_pressed == is_pressed:
+            return
+
+        if is_pressed:
+            if self.active and mouse_button not in self._held_mouse:
+                self._held_mouse.add(mouse_button)
+                self._write_button(output, mouse_button, 1)
+                output.syn()
+        elif mouse_button in self._held_mouse:
+            self._held_mouse.remove(mouse_button)
+            self._write_button(output, mouse_button, 0)
+            output.syn()
 
     def _release_mouse_buttons(self, output: UInput) -> None:
         if not self._held_mouse:
@@ -871,6 +964,7 @@ class MouseState:
         """Release output buttons and forget all source state."""
         self._deactivate(output)
         self._held_activation.clear()
+        self._pressed_click_sources.clear()
         self._toggle_active = False
         self._toggle_armed = True
         self._axes = dict.fromkeys(self._axes, 0.0)
@@ -880,10 +974,14 @@ class MouseState:
         code = getattr(event, "code", None)
         value = getattr(event, "value", None)
 
-        if event_type == ecodes.EV_ABS and code in self._axes:
-            self._axes[code] = self._axis_ranges[code].normalize(value)
-            if code in self._axis_mappings:
-                self._update_axis_mapping(code, output)
+        if event_type == ecodes.EV_ABS:
+            source = ClickSource(ecodes.EV_ABS, code)
+            if source in self._click_targets:
+                self._update_click_source(source, value > 0, output)
+            elif code in self._axes:
+                self._axes[code] = self._axis_ranges[code].normalize(value)
+                if code in self._axis_mappings:
+                    self._update_axis_mapping(code, output)
             return
         if event_type != ecodes.EV_KEY:
             return
@@ -911,23 +1009,11 @@ class MouseState:
             self._finish_activation_transition(output, was_active)
             return
 
-        mouse_buttons = {
-            self.config.left_click_button: ecodes.BTN_LEFT,
-            self.config.right_click_button: ecodes.BTN_RIGHT,
-        }
-        mouse_button = mouse_buttons.get(code)
-        if mouse_button is not None:
+        source = ClickSource(ecodes.EV_KEY, code)
+        if source in self._click_targets:
             if value not in (0, 1):
                 return
-            if value == 1 and self.active:
-                if mouse_button not in self._held_mouse:
-                    self._held_mouse.add(mouse_button)
-                    self._write_button(output, mouse_button, 1)
-                    output.syn()
-            elif value == 0 and mouse_button in self._held_mouse:
-                self._held_mouse.remove(mouse_button)
-                self._write_button(output, mouse_button, 0)
-                output.syn()
+            self._update_click_source(source, value == 1, output)
             return
 
         keyboard_key = self._button_keys.get(code)
@@ -1049,8 +1135,7 @@ def validate_gamepad(device: object, config: Config) -> None:
     keys = _capability_codes(capabilities, ecodes.EV_KEY)
     axes = _capability_codes(capabilities, ecodes.EV_ABS)
     required_keys = set(config.activation_buttons).union(
-        (config.left_click_button, config.right_click_button),
-        (mapping.source for mapping in config.button_mappings),
+        mapping.source for mapping in config.button_mappings
     )
     required_axes = {config.move_x_axis, config.move_y_axis}.union(
         mapping.axis
@@ -1058,12 +1143,27 @@ def validate_gamepad(device: object, config: Config) -> None:
     )
     missing_keys = sorted(required_keys - keys)
     missing_axes = sorted(required_axes - axes)
-    if missing_keys or missing_axes:
+
+    def available(source: ClickSource) -> bool:
+        if source.event_type == ecodes.EV_KEY:
+            return source.code in keys
+        return source.code in axes
+
+    missing_click_groups = [
+        setting
+        for setting, sources in (
+            ("mapping.left_click_button", config.left_click_sources),
+            ("mapping.right_click_button", config.right_click_sources),
+        )
+        if not any(available(source) for source in sources)
+    ]
+    if missing_keys or missing_axes or missing_click_groups:
         missing = []
         if missing_keys:
             missing.append(f"buttons {missing_keys}")
         if missing_axes:
             missing.append(f"axes {missing_axes}")
+        missing.extend(f"{setting} alternatives" for setting in missing_click_groups)
         raise DeviceError(
             f"{device.path} ({device.name}) lacks required {' and '.join(missing)}"
         )
@@ -1259,6 +1359,12 @@ def _axis_state(device: object, config: Config) -> tuple[dict[int, AxisRange], d
     axes = {config.move_x_axis, config.move_y_axis}.union(
         mapping.axis
         for mapping in config.axis_mappings + config.relative_mappings
+    )
+    available_axes = _capability_codes(device.capabilities(), ecodes.EV_ABS)
+    axes.update(
+        source.code
+        for source in config.left_click_sources + config.right_click_sources
+        if source.event_type == ecodes.EV_ABS and source.code in available_axes
     )
     for axis in sorted(axes):
         try:

@@ -105,16 +105,16 @@ def test_real_event_loop_with_fake_gamepad():
         assert device.grab_count == 1
         device.pump(absolute(config.move_x_axis, 0))
 
-        device.pump(key(config.left_click_button))
+        device.pump(key(config.left_click_sources[0].code))
         wait_for(
             lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in output.writes
         )
-        device.pump(key(config.left_click_button, 0))
+        device.pump(key(config.left_click_sources[0].code, 0))
         wait_for(
             lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes
         )
 
-        device.pump(key(config.right_click_button))
+        device.pump(key(config.right_click_sources[0].code))
         wait_for(
             lambda: (ecodes.EV_KEY, ecodes.BTN_RIGHT, 1) in output.writes
         )
@@ -156,7 +156,7 @@ def test_real_event_loop_toggle_mode_survives_release_and_cleans_up_on_second_ch
         events.extend(key(button, 0) for button in config.activation_buttons)
         events.extend(
             [
-                key(config.left_click_button),
+                key(config.left_click_sources[0].code),
                 absolute(config.move_x_axis, 32767),
             ]
         )
@@ -334,30 +334,45 @@ class CapabilityGamepad:
             ecodes.EV_ABS: [(axis, object()) for axis in axes],
         }
         self.closed = False
+        self.axis_queries = []
 
     def capabilities(self):
         return self._capabilities
 
-    def absinfo(self, _axis):
+    def absinfo(self, axis):
         from types import SimpleNamespace
 
+        self.axis_queries.append(axis)
+        if axis == ecodes.ABS_RZ:
+            return SimpleNamespace(min=0, max=255, value=0)
         return SimpleNamespace(min=-32768, max=32767, value=0)
 
     def close(self):
         self.closed = True
 
 
+def click_codes(config, event_type):
+    return {
+        source.code
+        for source in config.left_click_sources + config.right_click_sources
+        if source.event_type == event_type
+    }
+
+
 def all_keys(config):
     return set(config.activation_buttons).union(
-        (config.left_click_button, config.right_click_button),
+        click_codes(config, ecodes.EV_KEY),
         (mapping.source for mapping in config.button_mappings),
     )
 
 
 def all_axes(config):
     return {config.move_x_axis, config.move_y_axis}.union(
-        mapping.axis
-        for mapping in config.axis_mappings + config.relative_mappings
+        click_codes(config, ecodes.EV_ABS),
+        (
+            mapping.axis
+            for mapping in config.axis_mappings + config.relative_mappings
+        ),
     )
 
 
@@ -378,6 +393,43 @@ def test_auto_discovery_skips_incompatible_devices_and_virtual_output(monkeypatc
     assert incompatible.closed
     assert virtual_output.closed
     assert not compatible.closed
+
+
+def test_click_alternatives_accept_xinput_or_dualshock_capabilities():
+    config = make_config()
+    common_keys = set(config.activation_buttons).union(
+        source.code for source in config.left_click_sources
+    )
+    movement_axes = (config.move_x_axis, config.move_y_axis)
+    xinput = CapabilityGamepad(
+        "/dev/input/event10",
+        "XInput pad",
+        common_keys.union((ecodes.BTN_TR2,)),
+        movement_axes,
+    )
+    dualshock = CapabilityGamepad(
+        "/dev/input/event11",
+        "DualShock 4",
+        common_keys,
+        tuple(movement_axes) + (ecodes.ABS_RZ,),
+    )
+
+    pm.validate_gamepad(xinput, config)
+    pm.validate_gamepad(dualshock, config)
+
+    ranges, values = pm._axis_state(xinput, config)
+    assert ecodes.ABS_RZ not in ranges
+    assert ecodes.ABS_RZ not in values
+    assert ecodes.ABS_RZ not in xinput.axis_queries
+    ranges, values = pm._axis_state(dualshock, config)
+    assert ecodes.ABS_RZ in ranges
+    assert ecodes.ABS_RZ in values
+
+    incompatible = CapabilityGamepad(
+        "/dev/input/event12", "missing right trigger", common_keys, movement_axes
+    )
+    with pytest.raises(pm.DeviceError, match="right_click_button alternatives"):
+        pm.validate_gamepad(incompatible, config)
 
 
 def test_explicit_device_must_have_all_configured_controls(monkeypatch):
@@ -407,7 +459,7 @@ def test_explicit_device_requires_keyboard_and_mouse_mapping_controls(monkeypatc
         "/dev/input/event9",
         "missing keyboard controls",
         set(config.activation_buttons).union(
-            (config.left_click_button, config.right_click_button)
+            click_codes(config, ecodes.EV_KEY)
         ),
         (config.move_x_axis, config.move_y_axis),
     )
@@ -481,7 +533,7 @@ def test_daemon_disconnect_releases_buttons_closes_device_and_reconnects(monkeyp
     def fake_run(_device, state, mouse_output, _stop):
         for button in config.activation_buttons:
             state.handle_event(key(button), mouse_output)
-        state.handle_event(key(config.left_click_button), mouse_output)
+        state.handle_event(key(config.left_click_sources[0].code), mouse_output)
         state.handle_event(key(ecodes.BTN_SELECT), mouse_output)
         raise pm.DeviceDisconnected("simulated unplug")
 

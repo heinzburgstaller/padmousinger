@@ -30,8 +30,13 @@ def test_builtin_defaults_match_requested_mapping(tmp_path):
     )
     assert config.move_x_axis == ecodes.ABS_RX
     assert config.move_y_axis == ecodes.ABS_RY
-    assert config.left_click_button == ecodes.BTN_TR
-    assert config.right_click_button == ecodes.BTN_TR2
+    assert config.left_click_sources == (
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
+    )
+    assert config.right_click_sources == (
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
+        pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
+    )
     assert config.deadzone == pytest.approx(0.15)
     assert config.speed == pytest.approx(900)
     assert config.max_speed == pytest.approx(1800)
@@ -61,8 +66,15 @@ def test_customizable_project_config_is_valid():
     assert config.activation_mode == "toggle"
     assert config.grab_in_mouse_mode
     assert config.output_name
-    assert (ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD) in {
+    assert config.right_click_sources == (
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
+        pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
+    )
+    assert {
         (mapping.source, mapping.target) for mapping in config.button_mappings
+    } >= {
+        (ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD),
+        (ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
     }
     assert {
         (mapping.axis, mapping.direction, mapping.target)
@@ -119,8 +131,12 @@ device_name = custom-mouse ; inline comment
     assert config.activation_buttons == (ecodes.BTN_TL, ecodes.BTN_TR)
     assert config.move_x_axis == ecodes.ABS_X
     assert config.move_y_axis == ecodes.ABS_Y
-    assert config.left_click_button == ecodes.BTN_SOUTH
-    assert config.right_click_button == ecodes.BTN_EAST
+    assert config.left_click_sources == (
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_SOUTH),
+    )
+    assert config.right_click_sources == (
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_EAST),
+    )
     assert config.deadzone == pytest.approx(0.25)
     assert config.speed == pytest.approx(1234.5)
     assert config.max_speed == pytest.approx(2345.6)
@@ -131,6 +147,29 @@ device_name = custom-mouse ; inline comment
     assert config.invert_x
     assert config.invert_y
     assert config.output_name == "custom-mouse"
+
+
+@pytest.mark.parametrize("target", ["SUPER_L", "KEY_SUPER_L"])
+def test_click_alternatives_and_super_key_alias(tmp_path, target):
+    path = write_config(
+        tmp_path,
+        f"""
+[mapping]
+right_click_button = abs_rz | BTN_TR2
+[keyboard]
+button_map = BTN_MODE:{target}
+""",
+    )
+
+    config = pm.load_config(path)
+
+    assert config.right_click_sources == (
+        pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
+        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
+    )
+    assert config.button_mappings == (
+        pm.ButtonKeyMapping(ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
+    )
 
 
 def test_keyboard_mappings_accept_commas_newlines_and_custom_timing(tmp_path):
@@ -253,7 +292,32 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
         ("[mapping]\nmove_y_axis = ABS_RX\n", "must be different"),
         (
             "[mapping]\nright_click_button = BTN_TR\n",
-            "Left and right click buttons",
+            "Left and right click sources",
+        ),
+        (
+            "[mapping]\nright_click_button = BTN_TR | ABS_RZ\n",
+            "Left and right click sources",
+        ),
+        (
+            "[mapping]\nright_click_button = BTN_TR2 |\n",
+            "expected one or more",
+        ),
+        (
+            "[mapping]\nright_click_button = BTN_TR2 | BTN_TR2\n",
+            "duplicate sources",
+        ),
+        (
+            "[mapping]\nright_click_button = REL_X\n",
+            "expected BTN_.*ABS_",
+        ),
+        (
+            "[mapping]\nleft_click_button = ABS_RX\n",
+            "Click axes cannot also be pointer movement axes",
+        ),
+        (
+            "[mapping]\nright_click_button = ABS_RZ\n"
+            "[keyboard]\naxis_map = ABS_RZ+:KEY_ENTER\n",
+            "Click axes cannot also be keyboard/mouse-mapped axes",
         ),
         (
             "[mapping]\nleft_click_button = BTN_EAST\n",

@@ -150,6 +150,10 @@ def test_real_daemon_with_virtual_gamepad_and_mouse(tmp_path):
                     ecodes.ABS_RY,
                     evdev.AbsInfo(0, -32768, 32767, 0, 0, 0),
                 ),
+                (
+                    ecodes.ABS_RZ,
+                    evdev.AbsInfo(0, 0, 255, 0, 0, 0),
+                ),
             ],
         },
         name=source_name,
@@ -172,7 +176,7 @@ activation_buttons = BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST
 move_x_axis = ABS_RX
 move_y_axis = ABS_RY
 left_click_button = BTN_TR
-right_click_button = BTN_TR2
+right_click_button = BTN_TR2 | ABS_RZ
 [movement]
 deadzone = 0
 speed = 600
@@ -247,6 +251,26 @@ device_name = {output_name}
             lambda event: (
                 event.type == ecodes.EV_KEY
                 and event.code == ecodes.BTN_LEFT
+                and event.value == 0
+            ),
+        )
+
+        # DualShock-style analog R2 uses the same right-click alternative group.
+        emit(source, ecodes.EV_ABS, ecodes.ABS_RZ, 1)
+        wait_for_event(
+            output,
+            lambda event: (
+                event.type == ecodes.EV_KEY
+                and event.code == ecodes.BTN_RIGHT
+                and event.value == 1
+            ),
+        )
+        emit(source, ecodes.EV_ABS, ecodes.ABS_RZ, 0)
+        wait_for_event(
+            output,
+            lambda event: (
+                event.type == ecodes.EV_KEY
+                and event.code == ecodes.BTN_RIGHT
                 and event.value == 0
             ),
         )
@@ -358,6 +382,10 @@ device_name = {output_name}
                 emit(source, ecodes.EV_KEY, button, 0)
             except OSError:
                 pass
+        try:
+            emit(source, ecodes.EV_ABS, ecodes.ABS_RZ, 0)
+        except OSError:
+            pass
         source.close()
 
     assert process.returncode == 0
@@ -375,7 +403,13 @@ def test_real_daemon_keyboard_mappings_repeat_and_cleanup(tmp_path):
     source = UInput(
         {
             ecodes.EV_KEY: list(activation)
-            + [ecodes.BTN_TR, ecodes.BTN_TR2, ecodes.BTN_SOUTH, ecodes.BTN_START],
+            + [
+                ecodes.BTN_TR,
+                ecodes.BTN_TR2,
+                ecodes.BTN_SOUTH,
+                ecodes.BTN_START,
+                ecodes.BTN_MODE,
+            ],
             ecodes.EV_ABS: [
                 (ecodes.ABS_X, centered()),
                 (ecodes.ABS_Y, centered()),
@@ -411,6 +445,7 @@ updates_per_second = 10
 button_map =
     BTN_SOUTH:KEY_ENTER
     BTN_START:KEY_ONSCREEN_KEYBOARD
+    BTN_MODE:SUPER_L
 axis_map =
     ABS_HAT0Y-:KEY_UP
     ABS_HAT0Y+:KEY_DOWN
@@ -455,6 +490,7 @@ device_name = {output_name}
         for button, target in (
             (ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
             (ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD),
+            (ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
         ):
             emit(source, ecodes.EV_KEY, button, 1)
             wait_for_key(output, target, 1)
@@ -520,7 +556,11 @@ device_name = {output_name}
             except OSError:
                 pass
             output.close()
-        for button in activation + (ecodes.BTN_SOUTH, ecodes.BTN_START):
+        for button in activation + (
+            ecodes.BTN_SOUTH,
+            ecodes.BTN_START,
+            ecodes.BTN_MODE,
+        ):
             try:
                 emit(source, ecodes.EV_KEY, button, 0)
             except OSError:

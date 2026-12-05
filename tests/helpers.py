@@ -22,8 +22,13 @@ def make_config(**overrides):
         "activation_buttons": ACTIVATION,
         "move_x_axis": ecodes.ABS_RX,
         "move_y_axis": ecodes.ABS_RY,
-        "left_click_button": ecodes.BTN_TR,
-        "right_click_button": ecodes.BTN_TR2,
+        "left_click_sources": (
+            pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
+        ),
+        "right_click_sources": (
+            pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
+            pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
+        ),
         "deadzone": 0.0,
         "speed": 1000.0,
         # Preserve the old linear behavior for unrelated state tests.

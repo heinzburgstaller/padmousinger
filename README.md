@@ -1,10 +1,10 @@
 # padmousinger
 
 Control a Linux mouse and keyboard with a gamepad using a configurable button
-chord in hold or toggle mode. An analog stick moves the pointer, two other
-gamepad buttons become left and right click, and optional mappings turn buttons
-or axis directions into keyboard/media keys or relative mouse events such as
-wheel scrolling.
+chord in hold or toggle mode. An analog stick moves the pointer, configurable
+buttons or analog triggers become left and right click, and optional mappings
+turn buttons or axis directions into keyboard/media keys or relative mouse
+events such as wheel scrolling.
 
 `padmousinger` reads the controller through **evdev** and creates a virtual
 mouse/keyboard through **uinput**. Events therefore enter at the kernel input
@@ -34,11 +34,11 @@ While that chord is active:
 | --- | --- |
 | Right stick (`ABS_RX` / `ABS_RY`) | Analog relative movement |
 | `BTN_TR` | Left mouse button |
-| `BTN_TR2` | Right mouse button |
+| `BTN_TR2` or `ABS_RZ` above `0` | Right mouse button |
 
 A quick gamepad press-and-release produces one mouse click: pressing emits a
 mouse-button-down event and releasing emits the matching button-up event.
-Holding the gamepad button keeps the mouse button held for click-and-drag; it
+Holding the gamepad control keeps the mouse button held for click-and-drag; it
 does not auto-repeat clicks. In hold mode, releasing any activation button stops
 movement and releases any held virtual mouse button. Disconnect and normal
 service shutdown also release held clicks and keyboard keys.
@@ -65,10 +65,11 @@ release or centering event occurs while grabbed. The grab applies only to the
 selected evdev interface; applications using hidraw/HIDAPI or a separate input
 interface can still receive controller input.
 
-> **Controller differences:** some controllers expose triggers as analog
-> `ABS_*` axes instead of `BTN_TR2`. This version maps clicks from digital
-> `BTN_*` events. Use `evtest` to inspect your controller and choose digital
-> buttons supported by your device.
+> **Controller differences:** XInput-style controllers commonly expose R2 as
+> digital `BTN_TR2`, while a DualShock 4 exposes it as analog `ABS_RZ`. The
+> default `BTN_TR2 | ABS_RZ` accepts either source. Digital sources are pressed
+> at value `1`; analog sources are pressed whenever their raw value is above
+> `0`, independently of movement deadzones.
 
 ### Shipped keyboard, media, and mouse controls
 
@@ -83,6 +84,7 @@ active:
 | East face button (`BTN_EAST`) | Escape |
 | West face button (`BTN_WEST`) | Space |
 | Start (`BTN_START`) | GNOME on-screen keyboard shortcut key |
+| Mode/PS/Xbox button (`BTN_MODE`) | Left Super/Meta key |
 | Right stick up/down (`ABS_RY`) | Mouse wheel up/down |
 | Right stick left/right (`ABS_RX`) | Volume down/up |
 
@@ -197,7 +199,7 @@ activation_buttons = BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST
 move_x_axis = ABS_RX
 move_y_axis = ABS_RY
 left_click_button = BTN_TR
-right_click_button = BTN_TR2
+right_click_button = BTN_TR2 | ABS_RZ
 
 [movement]
 deadzone = 0.15
@@ -236,7 +238,7 @@ device_name = padmousinger-virtual-mouse
 | `mapping.activation_mode` | `hold` while the full chord is held, or `toggle` to latch on each full, rearmed chord press |
 | `activation_buttons` | Comma-separated digital buttons forming the activation chord |
 | `move_x_axis`, `move_y_axis` | Analog stick axes used for pointer movement |
-| `left_click_button`, `right_click_button` | Digital gamepad buttons mapped to mouse buttons |
+| `left_click_button`, `right_click_button` | One or more `BTN_*` / `ABS_*` click sources separated by `\|`; any source can press, and all must be released to release |
 | `deadzone` | Center travel ignored, from `0` up to (but not including) `1` |
 | `speed` | Full-tilt starting speed in relative pixels per second |
 | `max_speed` | Full-tilt speed cap after sustained movement; must be at least `speed` |
@@ -245,7 +247,7 @@ device_name = padmousinger-virtual-mouse
 | `direction_reset_angle` | Direction change in degrees that restarts acceleration |
 | `updates_per_second` | Motion update frequency, from 1 to 1000 Hz |
 | `invert_x`, `invert_y` | Reverse the corresponding stick direction |
-| `keyboard.button_map` | Comma- or newline-separated `BTN_*:KEY_*` mappings |
+| `keyboard.button_map` | Comma- or newline-separated `BTN_*:KEY_*` mappings; `SUPER_L` aliases `KEY_LEFTMETA` |
 | `keyboard.axis_map` | Comma- or newline-separated `ABS_*-:KEY_*` / `ABS_*+:KEY_*` mappings |
 | `keyboard.axis_threshold` | Normalized deflection that activates a keyboard-axis mapping, greater than `0` and at most `1` |
 | `keyboard.axis_repeat_delay` | Seconds before a held keyboard-axis key starts repeating; may be `0` |
@@ -257,6 +259,15 @@ device_name = padmousinger-virtual-mouse
 | `mouse.acceleration_time` | Seconds of continuous full tilt needed to reach `mouse.max_speed`; must be greater than `0` |
 | `mouse.response_curve` | Analog relative-event response exponent; `1` is linear and higher values slow partial tilts more |
 | `output.device_name` | Name of the virtual evdev input device (at most 79 UTF-8 bytes) |
+
+For example, `right_click_button = BTN_TR2 | ABS_RZ` works with either an
+XInput-style digital trigger or a DualShock 4 analog trigger. A `BTN_*` source
+is down at value `1` and up at `0`; an `ABS_*` source is down whenever its raw
+value is greater than `0`. Alternatives form one OR group: pressing either
+source presses the mouse button once, and releasing one source does not release
+it while another source remains held. A device needs to advertise at least one
+alternative from each click group. Existing single-`BTN_*` settings remain
+valid. Click-axis thresholding does not use movement normalization or deadzones.
 
 The daemon reads axis ranges from the actual device, normalizes diagonal
 motion, rescales travel beyond the deadzone, and retains fractional pixel
@@ -299,7 +310,9 @@ The optional `[keyboard]` section maps gamepad buttons and axis directions to
 Linux `KEY_*` events. The optional `[mouse]` section maps axis directions to
 Linux `REL_*` events. These mappings emit input only while mouse mode is active.
 Button mappings follow the source press and release, including held keys. Source
-key-repeat events (`value = 2`) are ignored.
+key-repeat events (`value = 2`) are ignored. `SUPER_L` (or `KEY_SUPER_L`) is an
+alias for evdev's `KEY_LEFTMETA`, so `BTN_MODE:SUPER_L` emits the left
+Super/Meta key even though evdev does not define a `KEY_SUPER_L` constant.
 
 ```ini
 [keyboard]
@@ -308,6 +321,7 @@ button_map =
     BTN_EAST:KEY_ESC
     BTN_WEST:KEY_SPACE
     BTN_START:KEY_ONSCREEN_KEYBOARD
+    BTN_MODE:SUPER_L
 
 axis_map =
     ABS_HAT0Y-:KEY_UP
@@ -374,8 +388,10 @@ Controllers with digital D-pad buttons can use entries such as
 with HAT axes should use `axis_map` as above.
 
 A source button cannot also be an activation or click button. An axis used for
-keyboard or mouse mappings cannot also move the pointer. Duplicate source controls,
-duplicate axis directions, and duplicate target keys are rejected. This is why
+keyboard or mouse mappings cannot also move the pointer or act as a click
+source, and a pointer-movement axis cannot also act as a click source.
+Duplicate source controls, duplicate axis directions, and duplicate target keys
+are rejected. This is why
 the built-in defaults leave the maps empty: the legacy activation chord uses
 the face buttons, and its default pointer mapping uses `ABS_RX`/`ABS_RY`.
 Existing configurations can enable only the entries whose sources are free.
@@ -400,8 +416,9 @@ keyboard; this is a native accessibility toggle, not an API that forces the
 keyboard visible everywhere. Other desktops can map `BTN_START` to a different
 key or remove the entry.
 
-Automatic discovery selects the first device with every configured button and
-axis. With multiple controllers, set an explicit `/dev/input/by-id/` path;
+Automatic discovery selects the first device with every required button and
+axis and at least one available alternative for each click setting. With
+multiple controllers, set an explicit `/dev/input/by-id/` path;
 `/dev/input/eventX` numbers can change across reboots or reconnects.
 
 Unknown options, unknown event names, duplicate controls, and invalid ranges
@@ -419,8 +436,9 @@ sudo evtest
 Select the gamepad, then move the sticks and D-pad and press buttons. The
 reported `BTN_*` and `ABS_*` names can be copied into the configuration. A D-pad
 may appear as `BTN_DPAD_*` buttons or as `ABS_HAT0X`/`ABS_HAT0Y` values of `-1`,
-`0`, and `1`. The daemon checks that a selected device advertises every mapped
-control, including optional keyboard-mapping sources.
+`0`, and `1`. The daemon checks required controls, including optional keyboard
+mapping sources, while allowing unavailable click alternatives to remain
+unadvertised when another source in the same `|` group is present.
 
 ## Optional non-root operation
 
@@ -458,8 +476,9 @@ Run unit and integration tests:
 
 These tests need neither root nor hardware. They cover configuration
 validation, hold/toggle chord transitions, analog response and hold acceleration,
-click/keyboard release behavior, HAT and analog-axis key/wheel mappings, keyboard
-repeat timing, tilt-proportional wheel speed and full-tilt acceleration, dynamic
+digital/analog click alternatives and release behavior, HAT and analog-axis
+key/wheel mappings, keyboard repeat timing, tilt-proportional wheel speed and
+full-tilt acceleration, dynamic
 gamepad grabbing and its cleanup, device discovery, output capabilities,
 the real selector-based event loop with a fake gamepad, and interactive
 installer configuration replacement/backup behavior.
@@ -468,9 +487,10 @@ installer configuration replacement/backup behavior.
 
 The E2E tests create **virtual gamepads**, start the real daemon, discover and
 grab its virtual input output, inject events, and verify kernel-level mouse and
-keyboard events. Coverage includes mouse clicks, keyboard buttons, HAT arrows,
-analog-volume repeats, full-tilt wheel acceleration, and cleanup. A second
-source-device observer checks that
+keyboard events. Coverage includes digital and analog-trigger mouse clicks,
+keyboard buttons and the Super alias, HAT arrows, analog-volume repeats,
+full-tilt wheel acceleration, and cleanup. A second source-device observer
+checks that
 ordinary gamepad events are suppressed during mouse mode and restored afterward.
 The tests need no physical controller or display server and do not move the
 desktop cursor because they grab the output device first.
@@ -510,8 +530,10 @@ no longer needed.
 - **No gamepad found:** check `--list-devices`, the configured mapping, USB or
   Bluetooth connection, and service logs. The daemon waits for a compatible
   device at boot and reconnects after disconnects.
-- **A required button is missing:** inspect the pad with `evtest`; analog
-  triggers cannot be used as digital click buttons in this version.
+- **A required button is missing:** inspect the pad with `evtest`; use a
+  `BTN_* | ABS_*` click group when different controllers expose the same trigger
+  as a digital button or an analog axis. At least one alternative must be
+  available.
 - **Permission denied:** use the default root service or configure udev and
   group access for both the gamepad and `/dev/uinput`.
 - **Cannot grab the gamepad:** another process may hold its exclusive grab.
