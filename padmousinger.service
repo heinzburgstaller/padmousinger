@@ -1,0 +1,16 @@
+[Unit]
+Description=Configurable gamepad chord to mouse and keyboard bridge
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/padmousinger.py --config /etc/padmousinger/padmousinger.ini
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

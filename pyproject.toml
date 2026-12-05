@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "padmousinger"
+version = "1.0.0"
+description = "Configurable gamepad-chord-to-mouse/keyboard bridge for Linux"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+authors = [{name = "Tiago"}]
+dependencies = ["evdev>=1.6,<2"]
+classifiers = [
+    "Environment :: No Input/Output (Daemon)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware :: Hardware Drivers",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+padmousinger = "padmousinger:main"
+
+[tool.setuptools]
+py-modules = ["padmousinger"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "e2e: privileged end-to-end tests using real Linux uinput devices",
+]

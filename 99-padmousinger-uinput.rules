@@ -1,0 +1,3 @@
+# Optional: only needed when running padmousinger as a normal user.
+# Add that user to the "input" group, reload udev rules, and log in again.
+KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
