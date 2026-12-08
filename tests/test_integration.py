@@ -75,7 +75,9 @@ def wait_for(predicate, timeout=2.0):
 
 
 def test_real_event_loop_with_fake_gamepad():
-    config = make_config(speed=100, updates_per_second=100)
+    config = make_config(
+        speed=100, updates_per_second=100, activation_mode="hold"
+    )
     device = PipeGamepad()
     output = FakeOutput()
     state = pm.MouseState(config)
@@ -245,7 +247,7 @@ def test_real_event_loop_applies_hold_acceleration():
 
 
 def test_real_event_loop_can_leave_gamepad_ungrabbed():
-    config = make_config(grab_in_mouse_mode=False)
+    config = make_config(grab_in_mouse_mode=False, activation_mode="hold")
     device = PipeGamepad()
     state = pm.MouseState(config)
     output = FakeOutput()
@@ -310,7 +312,7 @@ def test_real_event_loop_reports_grab_failures(error, exception, message):
 
 
 def test_real_event_loop_reports_ungrab_failure_and_attempts_cleanup():
-    config = make_config()
+    config = make_config(activation_mode="hold")
     device = PipeGamepad()
     device.ungrab_error = OSError(errno.EIO, "I/O error")
     state = pm.MouseState(config)
@@ -398,21 +400,19 @@ def test_auto_discovery_skips_incompatible_devices_and_virtual_output(monkeypatc
 
 def test_click_alternatives_accept_xinput_or_dualshock_capabilities():
     config = make_config()
-    common_keys = set(config.activation_buttons).union(
-        source.code for source in config.left_click_sources
-    )
-    movement_axes = (config.move_x_axis, config.move_y_axis)
+    required_keys = all_keys(config)
+    required_axes_without_rz = sorted(all_axes(config) - {ecodes.ABS_RZ})
     xinput = CapabilityGamepad(
         "/dev/input/event10",
         "XInput pad",
-        common_keys.union((ecodes.BTN_TR2,)),
-        movement_axes,
+        required_keys | {ecodes.BTN_TR2},
+        required_axes_without_rz,
     )
     dualshock = CapabilityGamepad(
         "/dev/input/event11",
         "DualShock 4",
-        common_keys,
-        tuple(movement_axes) + (ecodes.ABS_RZ,),
+        required_keys,
+        tuple(required_axes_without_rz) + (ecodes.ABS_RZ,),
     )
 
     pm.validate_gamepad(xinput, config)
@@ -427,7 +427,10 @@ def test_click_alternatives_accept_xinput_or_dualshock_capabilities():
     assert ecodes.ABS_RZ in values
 
     incompatible = CapabilityGamepad(
-        "/dev/input/event12", "missing right trigger", common_keys, movement_axes
+        "/dev/input/event12",
+        "missing right trigger",
+        required_keys - {ecodes.BTN_TR2},
+        required_axes_without_rz,
     )
     with pytest.raises(pm.DeviceError, match="right_click_button alternatives"):
         pm.validate_gamepad(incompatible, config)

@@ -5,23 +5,40 @@
 
 ## Default controls
 
-By default, mouse mode is active only while **all** of these buttons are held:
+The shipped [`padmousinger.ini`](../padmousinger.ini) defaults to
+`activation_mode = toggle` with this activation chord:
 
 | Control | Linux event |
 | --- | --- |
+| Left thumbstick button | `BTN_THUMBL` |
 | Right thumbstick button | `BTN_THUMBR` |
-| West face button | `BTN_WEST` |
-| South face button | `BTN_SOUTH` |
-| North face button | `BTN_NORTH` |
-| East face button | `BTN_EAST` |
+| Left shoulder button | `BTN_TL` |
 
-While that chord is active:
+Press the complete chord to turn mouse mode on; release every button, then
+press the full chord again to turn it off. A partial release followed by
+re-pressing one button does not toggle the mode, which prevents accidental
+changes while adjusting your grip. Set `activation_mode = hold` to activate
+mouse mode only while **all** chord buttons are held instead.
+
+While mouse mode is active:
 
 | Control | Mouse action |
 | --- | --- |
-| Right stick (`ABS_RX` / `ABS_RY`) | Analog relative movement |
+| Left stick (`ABS_X` / `ABS_Y`) | Analog relative movement |
 | `BTN_TR` | Left mouse button |
 | `BTN_TR2` or `ABS_RZ` above `0` | Right mouse button |
+
+> **Controller differences:** XInput-style controllers commonly expose R2 as
+> digital `BTN_TR2`, while a DualShock 4 exposes it as analog `ABS_RZ`. The
+> default `BTN_TR2 | ABS_RZ` accepts either source. Digital sources are pressed
+> at value `1`; analog sources are pressed whenever their raw value is above
+> `0`, independently of movement deadzones.
+
+> **XInput face-button labeling:** On XInput-style (Xbox) controllers the
+> physical North and West face buttons are swapped relative to the Linux evdev
+> naming, so `BTN_NORTH` is the physical West (Y) button and `BTN_WEST` is the
+> physical North (X) button. The shipped keyboard mappings use the evdev names,
+> which match the Linux kernel regardless of controller labeling.
 
 ### Clicks, hold mode, and toggle mode
 
@@ -32,12 +49,15 @@ does not auto-repeat clicks. In hold mode, releasing any activation button stops
 movement and releases any held virtual mouse button. Disconnect and normal
 service shutdown also release held clicks and keyboard keys.
 
-With `activation_mode = toggle`, pressing the complete chord turns mouse mode
-on and releasing the buttons leaves it on. Release **every** activation button,
-then press the complete chord again to turn it off. A partial release followed
-by re-pressing one button does not toggle it, which prevents accidental changes
-while adjusting your grip. Turning mouse mode off releases held clicks and
-keyboard keys and resets acceleration.
+With `activation_mode = toggle` (the shipped default), pressing the complete
+chord turns mouse mode on and releasing the buttons leaves it on. Release
+**every** activation button, then press the complete chord again to turn it
+off. A partial release followed by re-pressing one button does not toggle it,
+which prevents accidental changes while adjusting your grip. Turning mouse mode
+off releases held clicks and keyboard keys and resets acceleration.
+
+With `activation_mode = hold`, mouse mode is active only while **all** chord
+buttons are held; releasing any one of them deactivates the mode.
 
 ### Grabbing and limitations
 
@@ -56,15 +76,9 @@ release or centering event occurs while grabbed. The grab applies only to the
 selected evdev interface; applications using hidraw/HIDAPI or a separate input
 interface can still receive controller input.
 
-> **Controller differences:** XInput-style controllers commonly expose R2 as
-> digital `BTN_TR2`, while a DualShock 4 exposes it as analog `ABS_RZ`. The
-> default `BTN_TR2 | ABS_RZ` accepts either source. Digital sources are pressed
-> at value `1`; analog sources are pressed whenever their raw value is above
-> `0`, independently of movement deadzones.
-
 ## Shipped keyboard, media, and mouse controls
 
-The customizable [`padmousinger.ini`](../padmousinger.ini) uses `ABS_X`/`ABS_Y`
+The shipped [`padmousinger.ini`](../padmousinger.ini) uses `ABS_X`/`ABS_Y`
 for pointer movement and enables these additional mappings while mouse mode is
 active:
 
@@ -73,8 +87,10 @@ active:
 | D-pad (`ABS_HAT0X` / `ABS_HAT0Y`) | Arrow keys |
 | South face button (`BTN_SOUTH`) | Enter |
 | East face button (`BTN_EAST`) | Escape |
+| North face button (`BTN_NORTH`) | Tab |
 | West face button (`BTN_WEST`) | Space |
 | Start (`BTN_START`) | GNOME on-screen keyboard shortcut key |
+| Select (`BTN_SELECT`) | Left Shift |
 | Mode/PS/Xbox button (`BTN_MODE`) | Left Super/Meta key |
 | Right stick up/down (`ABS_RY`) | Mouse wheel up/down |
 | Right stick left/right (`ABS_RX`) | Volume down/up |

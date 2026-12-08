@@ -28,7 +28,7 @@ def test_incomplete_chord_emits_no_motion_or_clicks():
 
 
 def test_complete_chord_moves_right_stick_and_stops_on_release():
-    config = make_config()
+    config = make_config(activation_mode="hold")
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
@@ -47,7 +47,7 @@ def test_complete_chord_moves_right_stick_and_stops_on_release():
 
 
 def test_reactivating_does_not_require_repressing_other_held_buttons():
-    config = make_config()
+    config = make_config(activation_mode="hold")
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
@@ -131,7 +131,7 @@ def test_clicks_are_ignored_outside_chord():
 
 
 def test_releasing_any_chord_button_releases_held_mouse_buttons():
-    config = make_config()
+    config = make_config(activation_mode="hold")
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
@@ -146,7 +146,7 @@ def test_releasing_any_chord_button_releases_held_mouse_buttons():
 
 
 def test_held_analog_click_does_not_retrigger_on_reactivation():
-    config = make_config()
+    config = make_config(activation_mode="hold")
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
@@ -412,7 +412,9 @@ def test_neutral_stick_resets_acceleration():
 
 
 def test_chord_release_resets_acceleration():
-    config = make_config(speed=100, max_speed=200, acceleration_time=1)
+    config = make_config(
+        speed=100, max_speed=200, acceleration_time=1, activation_mode="hold"
+    )
     state = pm.MouseState(config)
     output = FakeOutput()
     press_activation(state, output)
@@ -599,6 +601,7 @@ def test_keyboard_buttons_press_hold_release_and_ignore_repeats():
 
 def test_deactivation_releases_button_and_axis_keyboard_keys():
     config = keyboard_config(
+        activation_mode="hold",
         button_mappings=(
             config_types.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
         ),
@@ -648,7 +651,8 @@ def test_axis_keys_handle_neutral_reversal_and_unsigned_stick_ranges():
             config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, 1, ecodes.KEY_DOWN),
             config_types.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
             config_types.AxisKeyMapping(ecodes.ABS_RY, 1, ecodes.KEY_VOLUMEDOWN),
-        )
+        ),
+        relative_mappings=(),
     )
     state = pm.MouseState(
         config,
@@ -708,6 +712,7 @@ def test_held_axis_repeats_after_delay_then_at_configured_interval():
         axis_mappings=(
             config_types.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
         ),
+        relative_mappings=(),
         axis_repeat_delay=0.25,
         axis_repeat_interval=0.2,
     )
@@ -1018,9 +1023,10 @@ def test_wheel_aggregates_whole_steps_on_intentionally_slow_updates():
 
 def test_deactivation_stops_wheel_repeats_without_key_release_events():
     config = keyboard_config(
+        activation_mode="hold",
         relative_mappings=(
             config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
-        )
+        ),
     )
     state = pm.MouseState(
         config,

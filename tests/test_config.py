@@ -21,16 +21,14 @@ def test_builtin_defaults_match_requested_mapping(tmp_path):
 
     assert config.device_path == "auto"
     assert config.grab_in_mouse_mode
-    assert config.activation_mode == "hold"
+    assert config.activation_mode == "toggle"
     assert config.activation_buttons == (
+        ecodes.BTN_THUMBL,
         ecodes.BTN_THUMBR,
-        ecodes.BTN_WEST,
-        ecodes.BTN_SOUTH,
-        ecodes.BTN_NORTH,
-        ecodes.BTN_EAST,
+        ecodes.BTN_TL,
     )
-    assert config.move_x_axis == ecodes.ABS_RX
-    assert config.move_y_axis == ecodes.ABS_RY
+    assert config.move_x_axis == ecodes.ABS_X
+    assert config.move_y_axis == ecodes.ABS_Y
     assert config.left_click_sources == (
         pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
     )
@@ -47,9 +45,27 @@ def test_builtin_defaults_match_requested_mapping(tmp_path):
     assert config.updates_per_second == pytest.approx(100)
     assert not config.invert_x
     assert not config.invert_y
-    assert config.button_mappings == ()
-    assert config.axis_mappings == ()
-    assert config.relative_mappings == ()
+    assert config.button_mappings == (
+        pm.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
+        pm.ButtonKeyMapping(ecodes.BTN_EAST, ecodes.KEY_ESC),
+        pm.ButtonKeyMapping(ecodes.BTN_NORTH, ecodes.KEY_TAB),
+        pm.ButtonKeyMapping(ecodes.BTN_WEST, ecodes.KEY_SPACE),
+        pm.ButtonKeyMapping(ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD),
+        pm.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_LEFTSHIFT),
+        pm.ButtonKeyMapping(ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
+    )
+    assert config.axis_mappings == (
+        pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+        pm.AxisKeyMapping(ecodes.ABS_HAT0Y, 1, ecodes.KEY_DOWN),
+        pm.AxisKeyMapping(ecodes.ABS_HAT0X, -1, ecodes.KEY_LEFT),
+        pm.AxisKeyMapping(ecodes.ABS_HAT0X, 1, ecodes.KEY_RIGHT),
+        pm.AxisKeyMapping(ecodes.ABS_RX, -1, ecodes.KEY_VOLUMEDOWN),
+        pm.AxisKeyMapping(ecodes.ABS_RX, 1, ecodes.KEY_VOLUMEUP),
+    )
+    assert config.relative_mappings == (
+        pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+        pm.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
+    )
     assert config.mouse_deadzone == pytest.approx(0.15)
     assert config.mouse_speed == pytest.approx(12)
     assert config.mouse_max_speed == pytest.approx(60)
@@ -119,6 +135,11 @@ direction_reset_angle = 45
 updates_per_second = 60
 invert_x = true
 invert_y = yes
+[keyboard]
+button_map =
+axis_map =
+[mouse]
+axis_map =
 [output]
 device_name = custom-mouse ; inline comment
 """,
@@ -190,6 +211,8 @@ axis_map =
 axis_threshold = 0.65
 axis_repeat_delay = 0
 axis_repeat_interval = 0.2
+[mouse]
+axis_map =
 """,
     )
 
@@ -218,6 +241,9 @@ def test_mouse_axis_mappings_parse_relative_event_directions(tmp_path):
 activation_buttons = BTN_THUMBL, BTN_THUMBR, BTN_TL
 move_x_axis = ABS_X
 move_y_axis = ABS_Y
+[keyboard]
+button_map =
+axis_map =
 [mouse]
 axis_map =
     ABS_RY-:REL_WHEEL+
@@ -290,7 +316,7 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "[mapping]\nactivation_buttons = BTN_SOUTH, BTN_SOUTH\n",
             "contains duplicates",
         ),
-        ("[mapping]\nmove_y_axis = ABS_RX\n", "must be different"),
+        ("[mapping]\nmove_x_axis = ABS_Z\nmove_y_axis = ABS_Z\n", "must be different"),
         (
             "[mapping]\nright_click_button = BTN_TR\n",
             "Left and right click sources",
@@ -312,7 +338,7 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "expected BTN_.*ABS_",
         ),
         (
-            "[mapping]\nleft_click_button = ABS_RX\n",
+            "[mapping]\nleft_click_button = ABS_X\n",
             "Click axes cannot also be pointer movement axes",
         ),
         (
@@ -363,7 +389,7 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "duplicate target keys",
         ),
         (
-            "[keyboard]\nbutton_map = BTN_SOUTH:KEY_ENTER\n",
+            "[keyboard]\nbutton_map = BTN_TL:KEY_ENTER\n",
             "activation or click buttons",
         ),
         (
@@ -371,11 +397,11 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "activation or click buttons",
         ),
         (
-            "[keyboard]\naxis_map = ABS_RX-:KEY_VOLUMEUP\n",
+            "[keyboard]\naxis_map = ABS_X-:KEY_VOLUMEUP\n",
             "pointer movement axes",
         ),
         (
-            "[mouse]\naxis_map = ABS_RX-:REL_WHEEL+\n",
+            "[mouse]\naxis_map = ABS_X-:REL_WHEEL+\n",
             "pointer movement axes",
         ),
         ("[device]\npath =\n", "device.path"),

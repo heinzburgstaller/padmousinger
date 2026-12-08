@@ -19,12 +19,10 @@ MAX_OUTPUT_NAME_BYTES = 79
 DEFAULTS = {
     "device": {"path": "auto", "grab_in_mouse_mode": "true"},
     "mapping": {
-        "activation_mode": "hold",
-        "activation_buttons": (
-            "BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST"
-        ),
-        "move_x_axis": "ABS_RX",
-        "move_y_axis": "ABS_RY",
+        "activation_mode": "toggle",
+        "activation_buttons": "BTN_THUMBL, BTN_THUMBR, BTN_TL",
+        "move_x_axis": "ABS_X",
+        "move_y_axis": "ABS_Y",
         "left_click_button": "BTN_TR",
         "right_click_button": "BTN_TR2 | ABS_RZ",
     },
@@ -40,14 +38,24 @@ DEFAULTS = {
         "invert_y": "false",
     },
     "keyboard": {
-        "button_map": "",
-        "axis_map": "",
+        "button_map": (
+            "BTN_SOUTH:KEY_ENTER, BTN_EAST:KEY_ESC, "
+            "BTN_NORTH:KEY_TAB, BTN_WEST:KEY_SPACE, "
+            "BTN_START:KEY_ONSCREEN_KEYBOARD, "
+            "BTN_SELECT:KEY_LEFTSHIFT, "
+            "BTN_MODE:SUPER_L"
+        ),
+        "axis_map": (
+            "ABS_HAT0Y-:KEY_UP, ABS_HAT0Y+:KEY_DOWN, "
+            "ABS_HAT0X-:KEY_LEFT, ABS_HAT0X+:KEY_RIGHT, "
+            "ABS_RX-:KEY_VOLUMEDOWN, ABS_RX+:KEY_VOLUMEUP"
+        ),
         "axis_threshold": "0.5",
         "axis_repeat_delay": "0.4",
         "axis_repeat_interval": "0.15",
     },
     "mouse": {
-        "axis_map": "",
+        "axis_map": "ABS_RY-:REL_WHEEL+, ABS_RY+:REL_WHEEL-",
         "deadzone": "0.15",
         "speed": "12",
         "max_speed": "60",

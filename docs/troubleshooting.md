@@ -61,8 +61,8 @@ unadvertised when another source in the same `|` group is present.
   `mouse.deadzone` to change how early scrolling starts.
 - **Pointer moves by itself:** increase `deadzone` to compensate for stick
   drift, then restart the service.
-- **Wrong stick or direction:** verify `ABS_RX`/`ABS_RY` with `evtest` and use
-  the inversion options if needed.
+- **Wrong stick or direction:** verify the configured `move_x_axis` and
+  `move_y_axis` with `evtest` and use the inversion options if needed.
 - **Movement speed feels wrong:** adjust `speed` for initial movement,
   `max_speed` for sustained movement, and `response_curve` for small-tilt
   precision. `updates_per_second` controls smoothness, not overall speed. See

@@ -14,10 +14,10 @@ path = auto
 grab_in_mouse_mode = true
 
 [mapping]
-activation_mode = hold
-activation_buttons = BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST
-move_x_axis = ABS_RX
-move_y_axis = ABS_RY
+activation_mode = toggle
+activation_buttons = BTN_THUMBL, BTN_THUMBR, BTN_TL
+move_x_axis = ABS_X
+move_y_axis = ABS_Y
 left_click_button = BTN_TR
 right_click_button = BTN_TR2 | ABS_RZ
 
@@ -34,13 +34,28 @@ invert_y = false
 
 [keyboard]
 button_map =
+    BTN_SOUTH:KEY_ENTER
+    BTN_EAST:KEY_ESC
+    BTN_NORTH:KEY_TAB
+    BTN_WEST:KEY_SPACE
+    BTN_START:KEY_ONSCREEN_KEYBOARD
+    BTN_SELECT:KEY_LEFTSHIFT
+    BTN_MODE:SUPER_L
 axis_map =
+    ABS_HAT0Y-:KEY_UP
+    ABS_HAT0Y+:KEY_DOWN
+    ABS_HAT0X-:KEY_LEFT
+    ABS_HAT0X+:KEY_RIGHT
+    ABS_RX-:KEY_VOLUMEDOWN
+    ABS_RX+:KEY_VOLUMEUP
 axis_threshold = 0.5
 axis_repeat_delay = 0.4
 axis_repeat_interval = 0.15
 
 [mouse]
 axis_map =
+    ABS_RY-:REL_WHEEL+
+    ABS_RY+:REL_WHEEL-
 deadzone = 0.15
 speed = 12
 max_speed = 60
@@ -139,8 +154,10 @@ Super/Meta key even though evdev does not define a `KEY_SUPER_L` constant.
 button_map =
     BTN_SOUTH:KEY_ENTER
     BTN_EAST:KEY_ESC
+    BTN_NORTH:KEY_TAB
     BTN_WEST:KEY_SPACE
     BTN_START:KEY_ONSCREEN_KEYBOARD
+    BTN_SELECT:KEY_LEFTSHIFT
     BTN_MODE:SUPER_L
 
 axis_map =
@@ -211,10 +228,11 @@ A source button cannot also be an activation or click button. An axis used for
 keyboard or mouse mappings cannot also move the pointer or act as a click
 source, and a pointer-movement axis cannot also act as a click source.
 Duplicate source controls, duplicate axis directions, and duplicate target keys
-are rejected. This is why the built-in defaults leave the maps empty: the legacy
-activation chord uses the face buttons, and its default pointer mapping uses
-`ABS_RX`/`ABS_RY`. Existing configurations can enable only the entries whose
-sources are free.
+are rejected. The shipped defaults use the left stick for movement and the
+face buttons, D-pad, right stick, and Select/Start/Mode for optional keyboard,
+media, and mouse mappings. Existing configurations that used the legacy
+activation chord and right-stick movement may need to adjust which controls
+they enable.
 
 ### GNOME on-screen keyboard
 

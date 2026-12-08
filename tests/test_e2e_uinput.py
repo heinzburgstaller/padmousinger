@@ -172,6 +172,7 @@ def test_real_daemon_with_virtual_gamepad_and_mouse(tmp_path):
 path = {source_path}
 grab_in_mouse_mode = true
 [mapping]
+activation_mode = hold
 activation_buttons = BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST
 move_x_axis = ABS_RX
 move_y_axis = ABS_RY
@@ -181,6 +182,11 @@ right_click_button = BTN_TR2 | ABS_RZ
 deadzone = 0
 speed = 600
 updates_per_second = 60
+[keyboard]
+button_map =
+axis_map =
+[mouse]
+axis_map =
 [output]
 device_name = {output_name}
 """,
@@ -433,6 +439,7 @@ def test_real_daemon_keyboard_mappings_repeat_and_cleanup(tmp_path):
 path = {source_path}
 grab_in_mouse_mode = true
 [mapping]
+activation_mode = hold
 activation_buttons = BTN_THUMBL, BTN_THUMBR, BTN_TL
 move_x_axis = ABS_X
 move_y_axis = ABS_Y

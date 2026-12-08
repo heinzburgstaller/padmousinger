@@ -24,7 +24,7 @@ screens, without a GUI helper.
 
 The project is based on the evdev/uinput approach in the neighboring
 `gamepad-mouse` project, but adds a simultaneous activation chord, analog
-right-stick movement, configurable keyboard/media-key mappings, a validated
+stick movement, configurable keyboard/media-key mappings, a validated
 configuration file, and automated tests.
 
 ## Quick start

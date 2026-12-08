@@ -6,11 +6,9 @@ import padmousinger.config as pm
 
 
 ACTIVATION = (
+    ecodes.BTN_THUMBL,
     ecodes.BTN_THUMBR,
-    ecodes.BTN_WEST,
-    ecodes.BTN_SOUTH,
-    ecodes.BTN_NORTH,
-    ecodes.BTN_EAST,
+    ecodes.BTN_TL,
 )
 
 
@@ -18,10 +16,10 @@ def make_config(**overrides):
     values = {
         "device_path": "auto",
         "grab_in_mouse_mode": True,
-        "activation_mode": "hold",
+        "activation_mode": "toggle",
         "activation_buttons": ACTIVATION,
-        "move_x_axis": ecodes.ABS_RX,
-        "move_y_axis": ecodes.ABS_RY,
+        "move_x_axis": ecodes.ABS_X,
+        "move_y_axis": ecodes.ABS_Y,
         "left_click_sources": (
             pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
         ),
@@ -39,9 +37,27 @@ def make_config(**overrides):
         "updates_per_second": 100.0,
         "invert_x": False,
         "invert_y": False,
-        "button_mappings": (),
-        "axis_mappings": (),
-        "relative_mappings": (),
+        "button_mappings": (
+            pm.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
+            pm.ButtonKeyMapping(ecodes.BTN_EAST, ecodes.KEY_ESC),
+            pm.ButtonKeyMapping(ecodes.BTN_NORTH, ecodes.KEY_TAB),
+            pm.ButtonKeyMapping(ecodes.BTN_WEST, ecodes.KEY_SPACE),
+            pm.ButtonKeyMapping(ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD),
+            pm.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_LEFTSHIFT),
+            pm.ButtonKeyMapping(ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
+        ),
+        "axis_mappings": (
+            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, 1, ecodes.KEY_DOWN),
+            pm.AxisKeyMapping(ecodes.ABS_HAT0X, -1, ecodes.KEY_LEFT),
+            pm.AxisKeyMapping(ecodes.ABS_HAT0X, 1, ecodes.KEY_RIGHT),
+            pm.AxisKeyMapping(ecodes.ABS_RX, -1, ecodes.KEY_VOLUMEDOWN),
+            pm.AxisKeyMapping(ecodes.ABS_RX, 1, ecodes.KEY_VOLUMEUP),
+        ),
+        "relative_mappings": (
+            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            pm.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
+        ),
         "mouse_deadzone": 0.15,
         "mouse_speed": 12.0,
         "mouse_max_speed": 60.0,
