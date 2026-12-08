@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional, TextIO
+from typing import TextIO
 
 from .config import ClickSource, Config
 from .errors import DeviceDisconnected, DeviceError, DeviceNotFound
@@ -23,7 +23,6 @@ from .utils import (
     evdev,
 )
 
-
 DEVICE_RETRY_SECONDS = 2.0
 LOG = logging.getLogger(PROGRAM)
 
@@ -36,8 +35,7 @@ def validate_gamepad(device: object, config: Config) -> None:
         mapping.source for mapping in config.button_mappings
     )
     required_axes = {config.move_x_axis, config.move_y_axis}.union(
-        mapping.axis
-        for mapping in config.axis_mappings + config.relative_mappings
+        mapping.axis for mapping in config.axis_mappings + config.relative_mappings
     )
     missing_keys = sorted(required_keys - keys)
     missing_axes = sorted(required_axes - axes)
@@ -90,7 +88,7 @@ def open_gamepad(config: Config) -> object:
             raise
         return device
 
-    permission_error: Optional[PermissionError] = None
+    permission_error: PermissionError | None = None
     for path in input_device_paths():
         try:
             device = evdev.InputDevice(path)
@@ -122,7 +120,7 @@ def open_gamepad(config: Config) -> object:
     )
 
 
-def wait_for_gamepad(config: Config, stop: threading.Event) -> Optional[object]:
+def wait_for_gamepad(config: Config, stop: threading.Event) -> object | None:
     reported_wait = False
     while not stop.is_set():
         try:
@@ -187,8 +185,7 @@ def _set_gamepad_grab(device: object, grab: bool) -> None:
             device.ungrab()
     except (OSError, EOFError) as exc:
         if isinstance(exc, EOFError) or (
-            isinstance(exc, OSError)
-            and exc.errno in (errno.ENOENT, errno.ENODEV)
+            isinstance(exc, OSError) and exc.errno in (errno.ENOENT, errno.ENODEV)
         ):
             raise DeviceDisconnected(f"Gamepad disconnected: {exc}") from exc
         if grab and isinstance(exc, OSError) and exc.errno == errno.EBUSY:
@@ -212,7 +209,7 @@ def run_device(
     try:
         selector.register(device.fd, selectors.EVENT_READ)
         next_tick = time.monotonic()
-        previous_tick: Optional[float] = None
+        previous_tick: float | None = None
         while not stop.is_set():
             timeout = max(0.0, next_tick - time.monotonic())
             ready = selector.select(timeout)
@@ -223,10 +220,7 @@ def run_device(
                         break
                     was_active = state.active
                     state.handle_event(event, output)
-                    if (
-                        state.config.grab_in_mouse_mode
-                        and was_active != state.active
-                    ):
+                    if state.config.grab_in_mouse_mode and was_active != state.active:
                         _set_gamepad_grab(device, state.active)
                         grabbed = state.active
             now = time.monotonic()
@@ -257,8 +251,7 @@ def _axis_state(
     ranges: dict[int, AxisRange] = {}
     values: dict[int, int] = {}
     axes = {config.move_x_axis, config.move_y_axis}.union(
-        mapping.axis
-        for mapping in config.axis_mappings + config.relative_mappings
+        mapping.axis for mapping in config.axis_mappings + config.relative_mappings
     )
     available_axes = _capability_codes(device.capabilities(), ecodes.EV_ABS)
     axes.update(
@@ -287,7 +280,7 @@ def run_daemon(config: Config, stop: threading.Event) -> None:
             device = wait_for_gamepad(config, stop)
             if device is None:
                 break
-            state: Optional[MouseState] = None
+            state: MouseState | None = None
             try:
                 ranges, initial_values = _axis_state(device, config)
                 state = MouseState(config, ranges, initial_values)

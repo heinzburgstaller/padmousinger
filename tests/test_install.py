@@ -2,7 +2,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = ROOT / "install.sh"
 
@@ -104,9 +103,7 @@ def test_identical_config_is_left_unchanged_without_prompt(tmp_path):
 
 
 def test_different_config_is_preserved_when_user_declines(tmp_path):
-    target, output = run_install_config(
-        tmp_path, existing="old\n", answer="n\n"
-    )
+    target, output = run_install_config(tmp_path, existing="old\n", answer="n\n")
 
     assert target.read_text(encoding="utf-8") == "old\n"
     assert "Overwrite" in output
@@ -122,9 +119,7 @@ def test_different_config_is_preserved_on_eof(tmp_path):
 
 
 def test_different_config_is_replaced_with_backup_after_confirmation(tmp_path):
-    target, output = run_install_config(
-        tmp_path, existing="old\n", answer="y\n"
-    )
+    target, output = run_install_config(tmp_path, existing="old\n", answer="y\n")
 
     assert target.read_text(encoding="utf-8") == "new\n"
     assert "Overwrite" in output

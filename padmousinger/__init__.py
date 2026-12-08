@@ -24,6 +24,8 @@ from .service import (
 )
 
 __all__ = [
+    "DEFAULTS",
+    "DEFAULT_CONFIG_PATH",
     "AxisKeyMapping",
     "AxisRange",
     "AxisRelativeMapping",
@@ -31,8 +33,6 @@ __all__ = [
     "ClickSource",
     "Config",
     "ConfigError",
-    "DEFAULTS",
-    "DEFAULT_CONFIG_PATH",
     "DeviceDisconnected",
     "DeviceError",
     "DeviceNotFound",

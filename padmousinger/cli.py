@@ -8,13 +8,12 @@ import logging
 import os
 import signal
 import threading
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from .config import load_config
 from .errors import ConfigError, DeviceError
 from .service import list_devices, run_daemon
 from .utils import PROGRAM
-
 
 DEFAULT_CONFIG_PATH = "/etc/padmousinger/padmousinger.ini"
 LOG = logging.getLogger(PROGRAM)
@@ -48,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,

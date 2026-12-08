@@ -3,9 +3,8 @@ from pathlib import Path
 import pytest
 from evdev import ecodes
 
-import padmousinger.cli as cli
 import padmousinger.config as pm
-
+from padmousinger import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,9 +28,7 @@ def test_builtin_defaults_match_requested_mapping(tmp_path):
     )
     assert config.move_x_axis == ecodes.ABS_X
     assert config.move_y_axis == ecodes.ABS_Y
-    assert config.left_click_sources == (
-        pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
-    )
+    assert config.left_click_sources == (pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),)
     assert config.right_click_sources == (
         pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
         pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
@@ -87,9 +84,7 @@ def test_customizable_project_config_is_valid():
         pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
         pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
     )
-    assert {
-        (mapping.source, mapping.target) for mapping in config.button_mappings
-    } >= {
+    assert {(mapping.source, mapping.target) for mapping in config.button_mappings} >= {
         (ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD),
         (ecodes.BTN_MODE, ecodes.KEY_LEFTMETA),
     }
@@ -342,8 +337,10 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "Click axes cannot also be pointer movement axes",
         ),
         (
-            "[mapping]\nright_click_button = ABS_RZ\n"
-            "[keyboard]\naxis_map = ABS_RZ+:KEY_ENTER\n",
+            (
+                "[mapping]\nright_click_button = ABS_RZ\n"
+                "[keyboard]\naxis_map = ABS_RZ+:KEY_ENTER\n"
+            ),
             "Click axes cannot also be keyboard/mouse-mapped axes",
         ),
         (
@@ -379,13 +376,17 @@ def test_output_name_must_fit_linux_uinput_limit(tmp_path, name):
             "duplicate axis directions",
         ),
         (
-            "[keyboard]\naxis_map = ABS_HAT0Y-:KEY_UP\n"
-            "[mouse]\naxis_map = ABS_HAT0Y-:REL_WHEEL+\n",
+            (
+                "[keyboard]\naxis_map = ABS_HAT0Y-:KEY_UP\n"
+                "[mouse]\naxis_map = ABS_HAT0Y-:REL_WHEEL+\n"
+            ),
             "duplicate axis directions",
         ),
         (
-            "[keyboard]\nbutton_map = BTN_SELECT:KEY_ENTER\n"
-            "axis_map = ABS_HAT0Y-:KEY_ENTER\n",
+            (
+                "[keyboard]\nbutton_map = BTN_SELECT:KEY_ENTER\n"
+                "axis_map = ABS_HAT0Y-:KEY_ENTER\n"
+            ),
             "duplicate target keys",
         ),
         (
@@ -447,9 +448,7 @@ def test_invalid_mappings_and_sections(tmp_path, content, message):
 )
 def test_invalid_movement_values(tmp_path, setting, value):
     with pytest.raises(pm.ConfigError):
-        pm.load_config(
-            write_config(tmp_path, f"[movement]\n{setting} = {value}\n")
-        )
+        pm.load_config(write_config(tmp_path, f"[movement]\n{setting} = {value}\n"))
 
 
 @pytest.mark.parametrize(
@@ -471,9 +470,7 @@ def test_invalid_movement_values(tmp_path, setting, value):
 )
 def test_invalid_keyboard_values(tmp_path, setting, value):
     with pytest.raises(pm.ConfigError):
-        pm.load_config(
-            write_config(tmp_path, f"[keyboard]\n{setting} = {value}\n")
-        )
+        pm.load_config(write_config(tmp_path, f"[keyboard]\n{setting} = {value}\n"))
 
 
 @pytest.mark.parametrize(
@@ -529,9 +526,7 @@ def test_cli_device_overrides_config(tmp_path, monkeypatch):
         lambda config, _stop: captured.append(config.device_path),
     )
 
-    result = cli.main(
-        ["--config", str(path), "--device", "/dev/input/event42"]
-    )
+    result = cli.main(["--config", str(path), "--device", "/dev/input/event42"])
 
     assert result == 0
     assert captured == ["/dev/input/event42"]

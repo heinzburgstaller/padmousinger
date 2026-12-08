@@ -13,10 +13,9 @@ import time
 import uuid
 from pathlib import Path
 
+import evdev
 import pytest
 from evdev import UInput, ecodes
-import evdev
-
 
 pytestmark = pytest.mark.e2e
 
@@ -48,9 +47,7 @@ def find_device(name, timeout=5):
             try:
                 device = evdev.InputDevice(path)
             except PermissionError:
-                sysfs_name = Path(
-                    f"/sys/class/input/{Path(path).name}/device/name"
-                )
+                sysfs_name = Path(f"/sys/class/input/{Path(path).name}/device/name")
                 try:
                     matches = sysfs_name.read_text(encoding="utf-8").strip() == name
                 except OSError:
@@ -119,16 +116,16 @@ def wait_for_event(device, predicate, timeout=4):
             seen.append((event.type, event.code, event.value))
             if predicate(event):
                 return event
-    raise AssertionError(f"Expected input event not received; last events: {seen[-20:]}")
+    raise AssertionError(
+        f"Expected input event not received; last events: {seen[-20:]}"
+    )
 
 
 def wait_for_key(device, code, value, timeout=4):
     return wait_for_event(
         device,
         lambda event: (
-            event.type == ecodes.EV_KEY
-            and event.code == code
-            and event.value == value
+            event.type == ecodes.EV_KEY and event.code == code and event.value == value
         ),
         timeout,
     )
@@ -220,12 +217,10 @@ device_name = {output_name}
         time.sleep(0.15)
         inactive_events = drain(output)
         assert not any(
-            event.type in (ecodes.EV_REL, ecodes.EV_KEY)
-            for event in inactive_events
+            event.type in (ecodes.EV_REL, ecodes.EV_KEY) for event in inactive_events
         ), "Incomplete chord must not emit mouse movement or clicks"
         inactive_source_events = {
-            (event.type, event.code, event.value)
-            for event in drain(observer)
+            (event.type, event.code, event.value) for event in drain(observer)
         }
         assert (ecodes.EV_ABS, ecodes.ABS_RX, 32767) in inactive_source_events
         assert (ecodes.EV_KEY, ecodes.BTN_TR, 1) in inactive_source_events
@@ -543,8 +538,7 @@ device_name = {output_name}
         wait_for_key(output, ecodes.KEY_VOLUMEDOWN, 0)
         time.sleep(0.15)
         assert not any(
-            event.type in (ecodes.EV_KEY, ecodes.EV_REL)
-            for event in drain(output)
+            event.type in (ecodes.EV_KEY, ecodes.EV_REL) for event in drain(output)
         )
     finally:
         if process is not None:

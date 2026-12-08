@@ -75,9 +75,7 @@ def wait_for(predicate, timeout=2.0):
 
 
 def test_real_event_loop_with_fake_gamepad():
-    config = make_config(
-        speed=100, updates_per_second=100, activation_mode="hold"
-    )
+    config = make_config(speed=100, updates_per_second=100, activation_mode="hold")
     device = PipeGamepad()
     output = FakeOutput()
     state = pm.MouseState(config)
@@ -87,7 +85,7 @@ def test_real_event_loop_with_fake_gamepad():
     def run():
         try:
             pm.run_device(device, state, output, stop)
-        except Exception as exc:  # surfaced in the test thread
+        except Exception as exc:  # noqa: BLE001  # surfaced in the test thread
             errors.append(exc)
 
     thread = threading.Thread(target=run, daemon=True)
@@ -101,30 +99,20 @@ def test_real_event_loop_with_fake_gamepad():
         assert device.grab_count == 0
 
         device.pump(key(config.activation_buttons[-1]))
-        wait_for(
-            lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in output.writes)
         assert device.grabbed
         assert device.grab_count == 1
         device.pump(absolute(config.move_x_axis, 0))
 
         device.pump(key(config.left_click_sources[0].code))
-        wait_for(
-            lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in output.writes)
         device.pump(key(config.left_click_sources[0].code, 0))
-        wait_for(
-            lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes)
 
         device.pump(key(config.right_click_sources[0].code))
-        wait_for(
-            lambda: (ecodes.EV_KEY, ecodes.BTN_RIGHT, 1) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_RIGHT, 1) in output.writes)
         device.pump(key(config.activation_buttons[0], 0))
-        wait_for(
-            lambda: (ecodes.EV_KEY, ecodes.BTN_RIGHT, 0) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_RIGHT, 0) in output.writes)
         wait_for(lambda: not device.grabbed)
         assert not state.held_mouse_buttons
         assert device.grab_count == 1
@@ -149,7 +137,7 @@ def test_real_event_loop_toggle_mode_survives_release_and_cleans_up_on_second_ch
     def run():
         try:
             pm.run_device(device, state, output, stop)
-        except Exception as exc:  # surfaced in the test thread
+        except Exception as exc:  # noqa: BLE001  # surfaced in the test thread
             errors.append(exc)
 
     thread = threading.Thread(target=run, daemon=True)
@@ -164,17 +152,13 @@ def test_real_event_loop_toggle_mode_survives_release_and_cleans_up_on_second_ch
             ]
         )
         device.pump(*events)
-        wait_for(
-            lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in output.writes)
         assert state.active
         assert device.grabbed
         assert device.grab_count == 1
 
         device.pump(*(key(button) for button in config.activation_buttons))
-        wait_for(
-            lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes
-        )
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes)
         assert not state.active
         wait_for(lambda: not device.grabbed)
         assert device.grab_count == 1
@@ -205,7 +189,7 @@ def test_real_event_loop_applies_hold_acceleration():
     def run():
         try:
             pm.run_device(device, state, output, stop)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             errors.append(exc)
 
     thread = threading.Thread(target=run, daemon=True)
@@ -257,7 +241,7 @@ def test_real_event_loop_can_leave_gamepad_ungrabbed():
     def run():
         try:
             pm.run_device(device, state, output, stop)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             errors.append(exc)
 
     thread = threading.Thread(target=run, daemon=True)
@@ -372,10 +356,7 @@ def all_keys(config):
 def all_axes(config):
     return {config.move_x_axis, config.move_y_axis}.union(
         click_codes(config, ecodes.EV_ABS),
-        (
-            mapping.axis
-            for mapping in config.axis_mappings + config.relative_mappings
-        ),
+        (mapping.axis for mapping in config.axis_mappings + config.relative_mappings),
     )
 
 
@@ -388,7 +369,9 @@ def test_auto_discovery_skips_incompatible_devices_and_virtual_output(monkeypatc
     compatible = CapabilityGamepad(
         "/dev/input/event2", "real pad", all_keys(config), all_axes(config)
     )
-    devices = {device.path: device for device in (incompatible, virtual_output, compatible)}
+    devices = {
+        device.path: device for device in (incompatible, virtual_output, compatible)
+    }
     monkeypatch.setattr(pm, "input_device_paths", lambda: list(devices))
     monkeypatch.setattr(pm.evdev, "InputDevice", lambda path: devices[path])
 
@@ -462,9 +445,7 @@ def test_explicit_device_requires_keyboard_and_mouse_mapping_controls(monkeypatc
     device = CapabilityGamepad(
         "/dev/input/event9",
         "missing keyboard controls",
-        set(config.activation_buttons).union(
-            click_codes(config, ecodes.EV_KEY)
-        ),
+        set(config.activation_buttons).union(click_codes(config, ecodes.EV_KEY)),
         (config.move_x_axis, config.move_y_axis),
     )
     monkeypatch.setattr(pm.evdev, "InputDevice", lambda path: device)
@@ -494,7 +475,7 @@ def test_axis_state_includes_keyboard_and_mouse_mapping_axes():
 
 
 def test_auto_discovery_reports_when_no_gamepad_matches(monkeypatch):
-    monkeypatch.setattr(pm, "input_device_paths", lambda: [])
+    monkeypatch.setattr(pm, "input_device_paths", list)
 
     with pytest.raises(pm.DeviceNotFound, match="No connected gamepad"):
         pm.open_gamepad(make_config())

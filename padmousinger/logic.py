@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from typing import Mapping, Optional
+from collections.abc import Mapping
 
 from .config import (
     AxisKeyMapping,
@@ -14,7 +14,6 @@ from .config import (
 )
 from .errors import DeviceError
 from .utils import UInput, ecodes
-
 
 # Prevent a delayed update after sleep or heavy scheduling from causing a jump.
 MAX_MOTION_INTERVAL = 0.1
@@ -56,8 +55,8 @@ class MouseState:
     def __init__(
         self,
         config: Config,
-        axis_ranges: Optional[Mapping[int, AxisRange]] = None,
-        initial_axis_values: Optional[Mapping[int, int]] = None,
+        axis_ranges: Mapping[int, AxisRange] | None = None,
+        initial_axis_values: Mapping[int, int] | None = None,
     ) -> None:
         self.config = config
         self._held_activation: set[int] = set()
@@ -82,9 +81,9 @@ class MouseState:
             int, dict[int, AxisKeyMapping | AxisRelativeMapping]
         ] = {}
         for mapping in config.axis_mappings + config.relative_mappings:
-            self._axis_mappings.setdefault(mapping.axis, {})[
-                mapping.direction
-            ] = mapping
+            self._axis_mappings.setdefault(mapping.axis, {})[mapping.direction] = (
+                mapping
+            )
         configured_axes = {config.move_x_axis, config.move_y_axis}.union(
             self._axis_mappings
         )
@@ -101,7 +100,7 @@ class MouseState:
         self._remainder_x = 0.0
         self._remainder_y = 0.0
         self._motion_duration = 0.0
-        self._motion_direction: Optional[tuple[float, float]] = None
+        self._motion_direction: tuple[float, float] | None = None
         self._direction_reset_cosine = math.cos(
             math.radians(config.direction_reset_angle)
         )
@@ -117,8 +116,7 @@ class MouseState:
         if self.config.activation_mode == "toggle":
             return self._toggle_active
         return all(
-            button in self._held_activation
-            for button in self.config.activation_buttons
+            button in self._held_activation for button in self.config.activation_buttons
         )
 
     @property
@@ -215,11 +213,7 @@ class MouseState:
             direction = 0
 
         previous = directions.get(axis, 0)
-        if (
-            relative
-            and previous
-            and abs(value) < MOUSE_FULL_TILT_THRESHOLD
-        ):
+        if relative and previous and abs(value) < MOUSE_FULL_TILT_THRESHOLD:
             # Reset immediately, even if the stick returns to full tilt before
             # the next scheduled update; only continuous full tilt accelerates.
             self._axis_full_tilt_elapsed[axis] = 0.0
@@ -280,9 +274,7 @@ class MouseState:
             output.write(ecodes.EV_KEY, mapping.target, 1)
             # Schedule from the current time instead of emitting a catch-up
             # burst after sleep or a delayed update.
-            self._axis_repeat_next[axis] = (
-                total + self.config.axis_repeat_interval
-            )
+            self._axis_repeat_next[axis] = total + self.config.axis_repeat_interval
             repeated = True
 
         for axis, direction in sorted(self._axis_relative_directions.items()):
@@ -312,9 +304,11 @@ class MouseState:
             else:
                 self._axis_full_tilt_elapsed[axis] = 0.0
 
-            rate = self.config.mouse_speed * (
-                tilt**self.config.mouse_response_curve
-            ) * boost
+            rate = (
+                self.config.mouse_speed
+                * (tilt**self.config.mouse_response_curve)
+                * boost
+            )
             remainder = self._axis_relative_remainder[axis] + elapsed * rate
             steps = math.trunc(remainder)
             self._axis_relative_remainder[axis] = remainder - steps
@@ -336,9 +330,7 @@ class MouseState:
         self._release_keyboard_keys(output)
         self._reset_motion()
 
-    def _finish_activation_transition(
-        self, output: UInput, was_active: bool
-    ) -> None:
+    def _finish_activation_transition(self, output: UInput, was_active: bool) -> None:
         if was_active == self.active:
             return
         if self.active:
@@ -426,9 +418,7 @@ class MouseState:
         steps = math.trunc(remainder)
         return steps, remainder - steps
 
-    def tick(
-        self, output: UInput, elapsed_seconds: Optional[float] = None
-    ) -> None:
+    def tick(self, output: UInput, elapsed_seconds: float | None = None) -> None:
         """Emit keyboard repeats, analog relative events, and pointer movement."""
         if elapsed_seconds is None:
             elapsed = self.config.tick_interval
@@ -489,10 +479,7 @@ class MouseState:
         ramp = progress * progress * (3.0 - 2.0 * progress)
         boost = 1.0 + (self.config.max_speed / self.config.speed - 1.0) * ramp
         distance = (
-            self.config.speed
-            * tilt**self.config.response_curve
-            * boost
-            * elapsed
+            self.config.speed * tilt**self.config.response_curve * boost * elapsed
         )
         velocity_x = direction[0] * distance
         velocity_y = direction[1] * distance

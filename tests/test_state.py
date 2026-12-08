@@ -609,9 +609,7 @@ def test_deactivation_releases_button_and_axis_keyboard_keys():
             config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
         ),
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_HAT0Y: pm.AxisRange(-1, 1)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_HAT0Y: pm.AxisRange(-1, 1)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(key(ecodes.BTN_SOUTH), output)
@@ -716,9 +714,7 @@ def test_held_axis_repeats_after_delay_then_at_configured_interval():
         axis_repeat_delay=0.25,
         axis_repeat_interval=0.2,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(0, 255)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(0, 255)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(absolute(ecodes.ABS_RY, 0), output)
@@ -829,7 +825,7 @@ def test_wheel_response_curve_controls_partial_tilt_speed():
                 ),
             ),
             mouse_deadzone=0.5,
-        mouse_speed=8,
+            mouse_speed=8,
             mouse_response_curve=response_curve,
         )
         state = pm.MouseState(
@@ -855,9 +851,7 @@ def test_increasing_tilt_immediately_increases_wheel_speed():
         mouse_deadzone=0.5,
         mouse_speed=10,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(absolute(ecodes.ABS_RY, -75), output)
@@ -881,9 +875,7 @@ def test_wheel_mouse_deadzone_is_independent_of_keyboard_threshold():
         mouse_deadzone=0.25,
         mouse_speed=7,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)})
     output = FakeOutput()
     press_activation(state, output)
 
@@ -925,9 +917,7 @@ def test_full_tilt_wheel_accelerates_smoothly_and_reaches_speed_cap():
         mouse_max_speed=60,
         mouse_acceleration_time=1,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(absolute(ecodes.ABS_RY, -100), output)
@@ -958,9 +948,7 @@ def test_partial_tilt_wheel_speed_does_not_accelerate_over_time():
         mouse_max_speed=60,
         mouse_acceleration_time=1,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(absolute(ecodes.ABS_RY, -75), output)
@@ -982,9 +970,7 @@ def test_leaving_full_tilt_resets_wheel_acceleration():
         mouse_max_speed=20,
         mouse_acceleration_time=1,
     )
-    state = pm.MouseState(
-        config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)}
-    )
+    state = pm.MouseState(config, axis_ranges={ecodes.ABS_RY: pm.AxisRange(-100, 100)})
     output = FakeOutput()
     press_activation(state, output)
     state.handle_event(absolute(ecodes.ABS_RY, -100), output)

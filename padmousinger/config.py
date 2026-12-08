@@ -12,7 +12,6 @@ from pathlib import Path
 from .errors import ConfigError
 from .utils import _require_evdev, ecodes
 
-
 # Linux UINPUT_MAX_NAME_SIZE is 80 including the terminating NUL byte.
 MAX_OUTPUT_NAME_BYTES = 79
 
@@ -135,9 +134,7 @@ def _event_code(name: str, prefix: str, setting: str) -> int:
     normalized = name.strip().upper()
     if not normalized.startswith(prefix):
         article = "an" if prefix.startswith("A") else "a"
-        raise ConfigError(
-            f"{setting}: expected {article} {prefix}* name, got {name!r}"
-        )
+        raise ConfigError(f"{setting}: expected {article} {prefix}* name, got {name!r}")
     code = getattr(ecodes, normalized, None)
     if not isinstance(code, int):
         raise ConfigError(f"{setting}: unknown evdev event name {name!r}")
@@ -188,9 +185,7 @@ def _split_mapping_entries(value: str) -> list[str]:
 def _mapping_pair(entry: str, setting: str) -> tuple[str, str]:
     source, separator, target = entry.partition(":")
     if not separator or not source.strip() or not target.strip() or ":" in target:
-        raise ConfigError(
-            f"{setting}: expected SOURCE:TARGET mapping, got {entry!r}"
-        )
+        raise ConfigError(f"{setting}: expected SOURCE:TARGET mapping, got {entry!r}")
     return source.strip(), target.strip()
 
 
@@ -340,14 +335,10 @@ def load_config(path: os.PathLike[str] | str) -> Config:
             raise ConfigError(f"Unknown configuration section [{section}]")
         for option in parser[section]:
             if option not in allowed_options[section]:
-                raise ConfigError(
-                    f"Unknown configuration option {section}.{option}"
-                )
+                raise ConfigError(f"Unknown configuration option {section}.{option}")
 
     def value(section: str, option: str) -> str:
-        return parser.get(
-            section, option, fallback=DEFAULTS[section][option]
-        ).strip()
+        return parser.get(section, option, fallback=DEFAULTS[section][option]).strip()
 
     activation_mode = value("mapping", "activation_mode").lower()
     if activation_mode not in ("hold", "toggle"):
@@ -491,17 +482,12 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         raise ConfigError(
             "movement.acceleration_time must be a finite number greater than 0"
         )
-    if (
-        not math.isfinite(direction_reset_angle)
-        or not 0 < direction_reset_angle <= 180
-    ):
+    if not math.isfinite(direction_reset_angle) or not 0 < direction_reset_angle <= 180:
         raise ConfigError(
             "movement.direction_reset_angle must be greater than 0 and at most 180"
         )
     if not math.isfinite(updates) or not 1 <= updates <= 1000:
-        raise ConfigError(
-            "movement.updates_per_second must be between 1 and 1000"
-        )
+        raise ConfigError("movement.updates_per_second must be between 1 and 1000")
     if not math.isfinite(axis_threshold) or not 0.0 < axis_threshold <= 1.0:
         raise ConfigError(
             "keyboard.axis_threshold must be greater than 0 and at most 1"
@@ -523,9 +509,7 @@ def load_config(path: os.PathLike[str] | str) -> Config:
             "mouse.acceleration_time must be a finite number greater than 0"
         )
     if not math.isfinite(mouse_response_curve) or mouse_response_curve <= 0:
-        raise ConfigError(
-            "mouse.response_curve must be a finite number greater than 0"
-        )
+        raise ConfigError("mouse.response_curve must be a finite number greater than 0")
 
     try:
         invert_x = parser.getboolean(
@@ -553,8 +537,7 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         raise ConfigError("output.device_name must not be empty")
     if len(output_name.encode("utf-8")) > MAX_OUTPUT_NAME_BYTES:
         raise ConfigError(
-            f"output.device_name must be at most {MAX_OUTPUT_NAME_BYTES} "
-            "UTF-8 bytes"
+            f"output.device_name must be at most {MAX_OUTPUT_NAME_BYTES} UTF-8 bytes"
         )
 
     return Config(

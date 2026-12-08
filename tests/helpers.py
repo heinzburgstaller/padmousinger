@@ -4,7 +4,6 @@ from evdev import ecodes
 
 import padmousinger.config as pm
 
-
 ACTIVATION = (
     ecodes.BTN_THUMBL,
     ecodes.BTN_THUMBR,
@@ -20,9 +19,7 @@ def make_config(**overrides):
         "activation_buttons": ACTIVATION,
         "move_x_axis": ecodes.ABS_X,
         "move_y_axis": ecodes.ABS_Y,
-        "left_click_sources": (
-            pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),
-        ),
+        "left_click_sources": (pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR),),
         "right_click_sources": (
             pm.ClickSource(ecodes.EV_KEY, ecodes.BTN_TR2),
             pm.ClickSource(ecodes.EV_ABS, ecodes.ABS_RZ),
