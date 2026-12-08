@@ -6,6 +6,8 @@ buttons or analog triggers become left and right click, and optional mappings
 turn buttons or axis directions into keyboard/media keys or relative mouse
 events such as wheel scrolling.
 
+Inspired from https://github.com/tpastorello/gamepad-mouse.
+
 `padmousinger` reads the controller through **evdev** and creates a virtual
 mouse/keyboard through **uinput**. Events therefore enter at the kernel input
 layer and work under **X11 and Wayland**, including display-manager login
