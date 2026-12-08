@@ -44,6 +44,12 @@ device is missing or inaccessible:
 PADMOUSINGER_E2E=1 .venv/bin/pytest -m e2e -s
 ```
 
+To run the E2E suite as root in one command:
+
+```bash
+sudo env PADMOUSINGER_E2E=1 .venv/bin/pytest -m e2e -s
+```
+
 Depending on udev permissions, it may need to run as root or with the
 [non-root permissions](installation.md#optional-non-root-operation). Do not run
 another padmousinger instance with the same test output name; test names include
