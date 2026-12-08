@@ -24,7 +24,8 @@ digital/analog click alternatives and release behavior, HAT and analog-axis
 key/wheel mappings, keyboard repeat timing, tilt-proportional wheel speed and
 full-tilt acceleration, dynamic gamepad grabbing and its cleanup, device
 discovery, output capabilities, the real selector-based event loop with a fake
-gamepad, and interactive installer configuration replacement/backup behavior.
+gamepad, interactive installer configuration replacement/backup behavior, and
+staging of the DS4 hidraw udev rule and its uninstall lifecycle.
 
 ## End-to-end uinput test
 

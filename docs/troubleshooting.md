@@ -36,7 +36,9 @@ unadvertised when another source in the same `|` group is present.
   simultaneous gamepad and mouse input is intentional.
 - **Gamepad input still reaches an application:** check that grabbing is
   enabled and review the service logs. Activation-boundary events can precede
-  the grab, and hidraw/HIDAPI or separate input interfaces are not covered. See
+  the grab, and separate input interfaces are not covered. For a DS4, also check
+  the installed hidraw rule and restart/reconnect guidance below. Other
+  hidraw/HIDAPI controller types are not covered. See
   [grabbing and limitations](controls.md#grabbing-and-limitations).
 - **An application retains a stuck gamepad control:** dynamic grabbing does not
   replay releases or axis centering hidden during the grab. Press/release or
@@ -67,3 +69,36 @@ unadvertised when another source in the same `|` group is present.
   `max_speed` for sustained movement, and `response_curve` for small-tilt
   precision. `updates_per_second` controls smoothness, not overall speed. See
   [analog speed and acceleration](configuration.md#analog-speed-and-acceleration).
+
+## DS4 input still reaches Steam
+
+The system installer restricts supported physical DS4 hidraw nodes so Steam can
+use the grabbable evdev interface instead. First fully restart Steam or reconnect
+the controller once; changing permissions cannot revoke an already-open hidraw
+descriptor. No Steam controller setting needs to be changed.
+
+Find the current DS4 nodes through `/dev/input/by-id/`, then inspect their
+permissions and consumers (replace both `X` values with the actual numbers):
+
+```bash
+getfacl /dev/hidrawX
+sudo lsof /dev/input/eventX /dev/hidrawX
+```
+
+With the rule active, the matched hidraw node is root-only (`0600`) and has no
+effective desktop-user `uaccess` ACL. Its evdev node remains available, and the
+controller still has its Sony/PlayStation identity. If Steam still holds hidraw
+after a restart, reconnect the DS4 and verify that
+`/etc/udev/rules.d/61-padmousinger-ds4.rules` exists.
+
+To verify the evdev grab independently, run a second observer without `--grab`:
+
+```bash
+sudo evtest /dev/input/eventX
+```
+
+New stick and button events should reach that observer while mouse mode is
+inactive and stop after the activation-boundary events when it becomes active.
+If this observer stops but Big Picture still reacts, Steam is still using a
+different input path. Recenter sticks and release buttons after deactivation to
+clear any state retained across the dynamic grab.
