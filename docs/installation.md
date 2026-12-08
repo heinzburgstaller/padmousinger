@@ -6,7 +6,7 @@
 ## Requirements
 
 - Linux with evdev and uinput support
-- Python 3.9 or newer
+- Python 3.10 or newer
 - `python-evdev` (`python3-evdev` on Debian, Ubuntu, and Pop!_OS)
 - systemd for the supplied service and installer
 

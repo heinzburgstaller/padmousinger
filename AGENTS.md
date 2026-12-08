@@ -2,7 +2,7 @@
 
 ## Project overview
 
-- `padmousinger` is a Python 3.9+ Linux daemon that turns a gamepad chord,
+- `padmousinger` is a Python 3.10+ Linux daemon that turns a gamepad chord,
   analog stick, and two buttons into a virtual mouse.
 - It reads physical input with evdev and emits mouse events with uinput, so it
   works independently of X11 or Wayland.
