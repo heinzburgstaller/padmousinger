@@ -1,0 +1,8 @@
+# Keep DualShock 4 clients on evdev, where padmousinger's EVIOCGRAB can
+# suppress gamepad input in mouse mode. HIDAPI/hidraw bypasses that grab.
+# This intentionally removes desktop-user hidraw access for these devices;
+# their evdev permissions, capabilities, and PlayStation identity are unchanged.
+ACTION!="remove", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="05c4", TAG-="uaccess", MODE="0600"
+ACTION!="remove", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="09cc", TAG-="uaccess", MODE="0600"
+ACTION!="remove", SUBSYSTEM=="hidraw", KERNELS=="*054C:05C4*", TAG-="uaccess", MODE="0600"
+ACTION!="remove", SUBSYSTEM=="hidraw", KERNELS=="*054C:09CC*", TAG-="uaccess", MODE="0600"

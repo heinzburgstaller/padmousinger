@@ -8,7 +8,7 @@
 - Linux with evdev and uinput support
 - Python 3.10 or newer
 - `python-evdev` (`python3-evdev` on Debian, Ubuntu, and Pop!_OS)
-- systemd for the supplied service and installer
+- systemd and udev for the supplied service and installer
 
 No display server, physical mouse, or physical keyboard is required to emit
 input events. Desktop-specific actions such as GNOME's on-screen keyboard
@@ -29,11 +29,32 @@ The installer:
    compatibility launcher at `/usr/local/bin/padmousinger.py`;
 4. installs `/etc/padmousinger/padmousinger.ini`; if a different configuration
    already exists, shows a diff and asks before replacing it;
-5. validates the configuration; and
-6. enables and starts `padmousinger.service`.
+5. installs a targeted DualShock 4 udev rule that keeps Steam and other
+   evdev-capable clients off the physical controller's hidraw interface;
+6. validates the configuration; and
+7. enables and starts `padmousinger.service`.
 
 The default service runs as root because it must read `/dev/input/event*` and
 write `/dev/uinput`.
+
+For DualShock 4 and DS4 Slim controllers (`054c:05c4` and `054c:09cc`, over USB
+or Bluetooth), the installed `/etc/udev/rules.d/61-padmousinger-ds4.rules`
+removes the desktop-user hidraw grant from Valve's standard Steam rule and sets
+those hidraw nodes to root-only. Steam can then fall back to the physical DS4's
+evdev interface, which padmousinger can grab in mouse mode. The controller's
+PlayStation identity is unchanged; no virtual Xbox controller is created.
+
+This is a system-wide restriction on hidraw devices with the matched DS4 IDs,
+not a Steam-specific setting. Virtual devices deliberately reusing those IDs can
+also match. Other applications that require direct DS4 hidraw access
+and HIDAPI-specific features may be affected. The separate evdev gamepad,
+motion-sensor, and touchpad interfaces are not removed.
+
+Permissions cannot revoke a hidraw descriptor that Steam already has open. If
+Steam or an already-connected DS4 was in use during installation, fully restart
+Steam or disconnect and reconnect the controller once. Subsequent connections
+and reboots apply the rule automatically. Uninstalling removes the rule and
+restores Valve's standard hidraw permissions.
 
 An identical existing configuration is left unchanged. When the files differ,
 the installer defaults to keeping the existing file; answer `y` to replace it.
@@ -62,6 +83,10 @@ sudo systemctl restart padmousinger
 Configuration is loaded at startup; it is not hot-reloaded.
 
 ## Run manually
+
+Running manually does not install the DS4 hidraw rule described above. Steam's
+DS4 HIDAPI path can therefore continue to bypass the evdev grab unless the rule
+is installed separately.
 
 Install the dependency with your distribution, or use a virtual environment:
 
@@ -125,6 +150,9 @@ Also remove the managed configuration file:
 sudo ./uninstall.sh --purge
 ```
 
-The `uinput` modules-load file is left in place because another application may
-use it; remove `/etc/modules-load.d/padmousinger-uinput.conf` manually if it is
-no longer needed.
+The DS4 udev rule is removed and normal hidraw permissions are restored. If
+Steam or the controller was already in use, restart Steam or reconnect the DS4
+once to complete that restoration. The `uinput` modules-load file is left in
+place because another application may use it; remove
+`/etc/modules-load.d/padmousinger-uinput.conf` manually if it is no longer
+needed.

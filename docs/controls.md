@@ -73,8 +73,18 @@ Dynamic grabbing has some boundaries. The event that completes the activation
 chord, and events already queued by another application, cannot be recalled.
 Applications can also retain stale button or axis state when the matching
 release or centering event occurs while grabbed. The grab applies only to the
-selected evdev interface; applications using hidraw/HIDAPI or a separate input
-interface can still receive controller input.
+selected evdev interface; a separate input interface can still receive events.
+
+The system installer also installs `61-padmousinger-ds4.rules` for DualShock 4
+and DS4 Slim controllers (`054c:05c4` and `054c:09cc`, over USB or Bluetooth).
+It removes desktop-user access to their physical hidraw interfaces, preventing
+Steam's HIDAPI path from bypassing the evdev grab. The controller keeps its
+PlayStation identity and evdev capabilities; no Xbox-style device is created.
+Other evdev-capable applications can use the same interface, but hidraw-only
+applications and HIDAPI-specific features may be affected. Uninstalling restores
+the standard permissions. Manual execution without `install.sh` does not apply
+this rule, and other hidraw controller types retain the general bypass
+limitation.
 
 ## Shipped keyboard, media, and mouse controls
 

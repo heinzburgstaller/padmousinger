@@ -22,10 +22,11 @@ screens, without a GUI helper.
   click-and-drag and cleanup on deactivation, disconnect, and shutdown.
 - Optional keyboard, media-key, D-pad, wheel, and other relative-mouse mappings.
 - Dynamic gamepad grabbing while mouse mode is active.
+- Installer-managed DS4 hidraw restrictions that keep Steam on grabbable evdev.
 - Automatic controller discovery, validated configuration, and automated tests.
 
-The project is based on the evdev/uinput approach in the neighboring
-`gamepad-mouse` project, but adds a simultaneous activation chord, analog
+The project is based on the evdev/uinput approach in the inspiring
+[gamepad-mouse](https://github.com/tpastorello/gamepad-mouse) project, but adds a simultaneous activation chord, analog
 stick movement, configurable keyboard/media-key mappings, a validated
 configuration file, and automated tests.
 

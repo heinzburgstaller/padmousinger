@@ -2,6 +2,8 @@
 # Install padmousinger as a root-owned system service.
 set -euo pipefail
 
+DS4_UDEV_RULE="61-padmousinger-ds4.rules"
+
 # Kept separate from main() so its prompt and backup behavior can be tested
 # without root, apt, or systemctl.
 install_config() {
@@ -58,6 +60,18 @@ install_runtime() {
     echo "Installed launcher $launcher_path"
 }
 
+# Kept separate from main() so the managed udev rule can be staged and tested
+# without root or changing the host's device permissions.
+install_ds4_udev_rule() {
+    local source_dir="$1"
+    local rules_dir="$2"
+
+    install -d -m 755 "$rules_dir"
+    install -m 644 \
+        "$source_dir/$DS4_UDEV_RULE" "$rules_dir/$DS4_UDEV_RULE"
+    echo "Installed $rules_dir/$DS4_UDEV_RULE"
+}
+
 main() {
     if [[ $EUID -ne 0 ]]; then
         echo "Please run as root: sudo ./install.sh" >&2
@@ -70,6 +84,10 @@ main() {
 
     if [[ ! -x "$PYTHON" ]]; then
         echo "$PYTHON is required." >&2
+        exit 1
+    fi
+    if ! command -v udevadm >/dev/null 2>&1; then
+        echo "udevadm is required to install controller permissions." >&2
         exit 1
     fi
 
@@ -99,6 +117,11 @@ main() {
     "$PYTHON" /usr/local/bin/padmousinger.py \
         --config /etc/padmousinger/padmousinger.ini --check-config
 
+    echo "==> Keeping DualShock 4 clients on the grabbable evdev interface"
+    install_ds4_udev_rule "$HERE" /etc/udev/rules.d
+    udevadm control --reload-rules
+    udevadm trigger --action=change --subsystem-match=hidraw --settle
+
     echo "==> Enabling and starting padmousinger.service"
     systemctl daemon-reload
     systemctl enable padmousinger.service
@@ -108,6 +131,8 @@ main() {
 
     echo "Installed. Edit /etc/padmousinger/padmousinger.ini, then run:"
     echo "  sudo systemctl restart padmousinger"
+    echo "DS4 hidraw is now root-only so Steam can use evdev; uninstalling restores it."
+    echo "If Steam or the DS4 was already in use, restart Steam or reconnect the DS4 once."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
