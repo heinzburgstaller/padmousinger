@@ -19,6 +19,7 @@ fi
 systemctl disable --now padmousinger.service 2>/dev/null || true
 rm -f /etc/systemd/system/padmousinger.service
 rm -f /usr/local/bin/padmousinger.py
+rm -rf /usr/local/lib/padmousinger
 systemctl daemon-reload
 
 if [[ "$PURGE" == true ]]; then

@@ -7,7 +7,8 @@ from collections import deque
 import pytest
 from evdev import ecodes
 
-import padmousinger as pm
+import padmousinger.config as config_types
+import padmousinger.service as pm
 from tests.helpers import FakeOutput, absolute, key, make_config
 
 
@@ -446,13 +447,13 @@ def test_explicit_device_requires_keyboard_and_mouse_mapping_controls(monkeypatc
     config = make_config(
         device_path="/dev/input/event9",
         button_mappings=(
-            pm.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
+            config_types.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
         ),
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
         ),
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_Z, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_Z, -1, ecodes.REL_WHEEL, 1),
         ),
     )
     device = CapabilityGamepad(
@@ -473,10 +474,10 @@ def test_explicit_device_requires_keyboard_and_mouse_mapping_controls(monkeypatc
 def test_axis_state_includes_keyboard_and_mouse_mapping_axes():
     config = make_config(
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
         ),
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_Z, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_Z, -1, ecodes.REL_WHEEL, 1),
         ),
     )
     device = CapabilityGamepad(
@@ -513,7 +514,7 @@ def test_list_devices_closes_each_opened_device(monkeypatch):
 def test_daemon_disconnect_releases_buttons_closes_device_and_reconnects(monkeypatch):
     config = make_config(
         button_mappings=(
-            pm.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
+            config_types.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
         )
     )
     device = CapabilityGamepad(
@@ -606,22 +607,22 @@ def test_create_output_advertises_configured_keys_and_relative_events(monkeypatc
     monkeypatch.setattr(pm, "UInput", FakeUInput)
     config = make_config(
         button_mappings=(
-            pm.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
-            pm.ButtonKeyMapping(
+            config_types.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
+            config_types.ButtonKeyMapping(
                 ecodes.BTN_START, ecodes.KEY_ONSCREEN_KEYBOARD
             ),
         ),
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0X, -1, ecodes.KEY_LEFT),
-            pm.AxisKeyMapping(ecodes.ABS_HAT0X, 1, ecodes.KEY_RIGHT),
-            pm.AxisKeyMapping(ecodes.ABS_Z, -1, ecodes.KEY_VOLUMEUP),
-            pm.AxisKeyMapping(ecodes.ABS_Z, 1, ecodes.KEY_VOLUMEDOWN),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0X, -1, ecodes.KEY_LEFT),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0X, 1, ecodes.KEY_RIGHT),
+            config_types.AxisKeyMapping(ecodes.ABS_Z, -1, ecodes.KEY_VOLUMEUP),
+            config_types.AxisKeyMapping(ecodes.ABS_Z, 1, ecodes.KEY_VOLUMEDOWN),
         ),
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
-            pm.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
-            pm.AxisRelativeMapping(ecodes.ABS_RX, -1, ecodes.REL_HWHEEL, -1),
-            pm.AxisRelativeMapping(ecodes.ABS_RX, 1, ecodes.REL_HWHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RX, -1, ecodes.REL_HWHEEL, -1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RX, 1, ecodes.REL_HWHEEL, 1),
         ),
     )
 

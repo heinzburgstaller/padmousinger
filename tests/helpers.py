@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from evdev import ecodes
 
-import padmousinger as pm
+import padmousinger.config as pm
 
 
 ACTIVATION = (

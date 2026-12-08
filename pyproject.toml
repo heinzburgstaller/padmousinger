@@ -22,10 +22,10 @@ classifiers = [
 test = ["pytest>=7"]
 
 [project.scripts]
-padmousinger = "padmousinger:main"
+padmousinger = "padmousinger.cli:main"
 
 [tool.setuptools]
-py-modules = ["padmousinger"]
+packages = ["padmousinger"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

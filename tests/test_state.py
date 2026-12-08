@@ -1,6 +1,7 @@
 from evdev import ecodes
 
-import padmousinger as pm
+import padmousinger.config as config_types
+import padmousinger.logic as pm
 from tests.helpers import (
     FakeOutput,
     absolute,
@@ -575,7 +576,7 @@ def test_keyboard_buttons_press_hold_release_and_ignore_repeats():
     )
     config = keyboard_config(
         button_mappings=tuple(
-            pm.ButtonKeyMapping(source, target) for source, target in mappings
+            config_types.ButtonKeyMapping(source, target) for source, target in mappings
         )
     )
     state = pm.MouseState(config)
@@ -599,10 +600,10 @@ def test_keyboard_buttons_press_hold_release_and_ignore_repeats():
 def test_deactivation_releases_button_and_axis_keyboard_keys():
     config = keyboard_config(
         button_mappings=(
-            pm.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
+            config_types.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
         ),
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
         ),
     )
     state = pm.MouseState(
@@ -624,7 +625,7 @@ def test_deactivation_releases_button_and_axis_keyboard_keys():
 def test_shutdown_releases_keyboard_keys_and_stops_repeat_state():
     config = keyboard_config(
         button_mappings=(
-            pm.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
+            config_types.ButtonKeyMapping(ecodes.BTN_SOUTH, ecodes.KEY_ENTER),
         )
     )
     state = pm.MouseState(config)
@@ -643,10 +644,10 @@ def test_shutdown_releases_keyboard_keys_and_stops_repeat_state():
 def test_axis_keys_handle_neutral_reversal_and_unsigned_stick_ranges():
     config = keyboard_config(
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, 1, ecodes.KEY_DOWN),
-            pm.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
-            pm.AxisKeyMapping(ecodes.ABS_RY, 1, ecodes.KEY_VOLUMEDOWN),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, 1, ecodes.KEY_DOWN),
+            config_types.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
+            config_types.AxisKeyMapping(ecodes.ABS_RY, 1, ecodes.KEY_VOLUMEDOWN),
         )
     )
     state = pm.MouseState(
@@ -685,7 +686,7 @@ def test_axis_keys_handle_neutral_reversal_and_unsigned_stick_ranges():
 def test_activation_synchronizes_an_already_deflected_keyboard_axis():
     config = keyboard_config(
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
+            config_types.AxisKeyMapping(ecodes.ABS_HAT0Y, -1, ecodes.KEY_UP),
         )
     )
     state = pm.MouseState(
@@ -705,7 +706,7 @@ def test_activation_synchronizes_an_already_deflected_keyboard_axis():
 def test_held_axis_repeats_after_delay_then_at_configured_interval():
     config = keyboard_config(
         axis_mappings=(
-            pm.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
+            config_types.AxisKeyMapping(ecodes.ABS_RY, -1, ecodes.KEY_VOLUMEUP),
         ),
         axis_repeat_delay=0.25,
         axis_repeat_interval=0.2,
@@ -743,8 +744,8 @@ def test_held_axis_repeats_after_delay_then_at_configured_interval():
 def test_wheel_axis_accumulates_fractional_steps_reverses_and_stops_at_neutral():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
-            pm.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, 1, ecodes.REL_WHEEL, -1),
         ),
         mouse_speed=5,
         # Wheel timing is independent of keyboard key-repeat timing.
@@ -785,7 +786,7 @@ def test_wheel_axis_accumulates_fractional_steps_reverses_and_stops_at_neutral()
 def test_wheel_speed_scales_linearly_with_deadzone_adjusted_tilt():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_deadzone=0.5,
         mouse_speed=8,
@@ -818,7 +819,9 @@ def test_wheel_response_curve_controls_partial_tilt_speed():
     for response_curve in (1, 2):
         config = keyboard_config(
             relative_mappings=(
-                pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+                config_types.AxisRelativeMapping(
+                    ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1
+                ),
             ),
             mouse_deadzone=0.5,
         mouse_speed=8,
@@ -842,7 +845,7 @@ def test_wheel_response_curve_controls_partial_tilt_speed():
 def test_increasing_tilt_immediately_increases_wheel_speed():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_deadzone=0.5,
         mouse_speed=10,
@@ -867,7 +870,7 @@ def test_increasing_tilt_immediately_increases_wheel_speed():
 def test_wheel_mouse_deadzone_is_independent_of_keyboard_threshold():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         axis_threshold=1,
         mouse_deadzone=0.25,
@@ -891,7 +894,7 @@ def test_wheel_mouse_deadzone_is_independent_of_keyboard_threshold():
 def test_zero_mouse_deadzone_still_treats_center_as_neutral():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_deadzone=0,
     )
@@ -911,7 +914,7 @@ def test_zero_mouse_deadzone_still_treats_center_as_neutral():
 def test_full_tilt_wheel_accelerates_smoothly_and_reaches_speed_cap():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_speed=12,
         mouse_max_speed=60,
@@ -944,7 +947,7 @@ def test_full_tilt_wheel_accelerates_smoothly_and_reaches_speed_cap():
 def test_partial_tilt_wheel_speed_does_not_accelerate_over_time():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_speed=10,
         mouse_max_speed=60,
@@ -968,7 +971,7 @@ def test_partial_tilt_wheel_speed_does_not_accelerate_over_time():
 def test_leaving_full_tilt_resets_wheel_acceleration():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_speed=10,
         mouse_max_speed=20,
@@ -997,7 +1000,7 @@ def test_leaving_full_tilt_resets_wheel_acceleration():
 def test_wheel_aggregates_whole_steps_on_intentionally_slow_updates():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         ),
         mouse_speed=7,
         updates_per_second=1,
@@ -1016,7 +1019,7 @@ def test_wheel_aggregates_whole_steps_on_intentionally_slow_updates():
 def test_deactivation_stops_wheel_repeats_without_key_release_events():
     config = keyboard_config(
         relative_mappings=(
-            pm.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
+            config_types.AxisRelativeMapping(ecodes.ABS_RY, -1, ecodes.REL_WHEEL, 1),
         )
     )
     state = pm.MouseState(

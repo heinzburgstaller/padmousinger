@@ -1,0 +1,50 @@
+# Testing
+
+[← Back to README](../README.md) · [Installation](installation.md) ·
+[Troubleshooting](troubleshooting.md)
+
+## Unit, integration, and installer tests
+
+Install test dependencies in a virtual environment:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+Run unit and integration tests:
+
+```bash
+.venv/bin/pytest -m 'not e2e'
+```
+
+These tests need neither root nor hardware. They cover configuration
+validation, hold/toggle chord transitions, analog response and hold acceleration,
+digital/analog click alternatives and release behavior, HAT and analog-axis
+key/wheel mappings, keyboard repeat timing, tilt-proportional wheel speed and
+full-tilt acceleration, dynamic gamepad grabbing and its cleanup, device
+discovery, output capabilities, the real selector-based event loop with a fake
+gamepad, and interactive installer configuration replacement/backup behavior.
+
+## End-to-end uinput test
+
+The E2E tests create **virtual gamepads**, start the real daemon, discover and
+grab its virtual input output, inject events, and verify kernel-level mouse and
+keyboard events. Coverage includes digital and analog-trigger mouse clicks,
+keyboard buttons and the Super alias, HAT arrows, analog-volume repeats,
+full-tilt wheel acceleration, and cleanup. A second source-device observer
+checks that ordinary gamepad events are suppressed during mouse mode and
+restored afterward. The tests need no physical controller or display server and
+do not move the desktop cursor because they grab the output device first.
+
+The E2E suite is opt-in and skips when `/dev/uinput` or a newly created virtual
+device is missing or inaccessible:
+
+```bash
+PADMOUSINGER_E2E=1 .venv/bin/pytest -m e2e -s
+```
+
+Depending on udev permissions, it may need to run as root or with the
+[non-root permissions](installation.md#optional-non-root-operation). Do not run
+another padmousinger instance with the same test output name; test names include
+a unique suffix to avoid normal collisions.

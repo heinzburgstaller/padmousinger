@@ -43,6 +43,21 @@ install_config() {
     esac
 }
 
+# Kept separate from main() so the complete runtime layout can be tested in a
+# temporary directory without root, apt, or systemctl.
+install_runtime() {
+    local source_dir="$1"
+    local runtime_dir="$2"
+    local launcher_path="$3"
+
+    install -d -m 755 "$runtime_dir/padmousinger" "$(dirname "$launcher_path")"
+    install -m 755 "$source_dir/padmousinger.py" "$runtime_dir/padmousinger.py"
+    install -m 644 "$source_dir"/padmousinger/*.py "$runtime_dir/padmousinger/"
+    ln -sfn "$runtime_dir/padmousinger.py" "$launcher_path"
+    echo "Installed runtime files in $runtime_dir"
+    echo "Installed launcher $launcher_path"
+}
+
 main() {
     if [[ $EUID -ne 0 ]]; then
         echo "Please run as root: sudo ./install.sh" >&2
@@ -74,7 +89,8 @@ main() {
     echo uinput > /etc/modules-load.d/padmousinger-uinput.conf
 
     echo "==> Installing runtime files"
-    install -m 755 "$HERE/padmousinger.py" /usr/local/bin/padmousinger.py
+    install_runtime \
+        "$HERE" /usr/local/lib/padmousinger /usr/local/bin/padmousinger.py
     install -m 644 "$HERE/padmousinger.service" /etc/systemd/system/padmousinger.service
     install -d -m 755 /etc/padmousinger
     install_config "$HERE/padmousinger.ini" /etc/padmousinger/padmousinger.ini

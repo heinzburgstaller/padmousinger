@@ -1,4 +1,5 @@
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -15,6 +16,46 @@ def test_service_keeps_user_data_inaccessible_to_daemon():
     ]
 
     assert "ProtectHome=true" in settings
+
+
+def test_install_runtime_stages_package_and_working_launcher(tmp_path):
+    runtime_dir = tmp_path / "lib" / "padmousinger"
+    launcher = tmp_path / "bin" / "padmousinger.py"
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'source "$1"\ninstall_runtime "$2" "$3" "$4"',
+            "bash",
+            str(INSTALLER),
+            str(ROOT),
+            str(runtime_dir),
+            str(launcher),
+        ],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout
+    assert launcher.is_symlink()
+    assert launcher.resolve() == runtime_dir / "padmousinger.py"
+    assert {path.name for path in (runtime_dir / "padmousinger").glob("*.py")} == {
+        path.name for path in (ROOT / "padmousinger").glob("*.py")
+    }
+
+    help_result = subprocess.run(
+        [sys.executable, str(launcher), "--help"],
+        cwd=tmp_path,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=5,
+        check=False,
+    )
+    assert help_result.returncode == 0, help_result.stdout
+    assert "usage:" in help_result.stdout
 
 
 def run_install_config(tmp_path, existing, replacement="new\n", answer=""):

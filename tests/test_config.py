@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from evdev import ecodes
 
-import padmousinger as pm
+import padmousinger.cli as cli
+import padmousinger.config as pm
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -486,10 +487,10 @@ def test_invalid_mouse_values(tmp_path, setting, value):
 def test_check_config_and_missing_file(tmp_path, capsys, caplog):
     path = write_config(tmp_path, "")
 
-    assert pm.main(["--check-config", "--config", str(path)]) == 0
+    assert cli.main(["--check-config", "--config", str(path)]) == 0
     assert "Configuration OK" in capsys.readouterr().out
     caplog.clear()
-    assert pm.main(["--check-config", "--config", str(tmp_path / "none")]) == 2
+    assert cli.main(["--check-config", "--config", str(tmp_path / "none")]) == 2
     assert "Cannot read configuration" in caplog.text
 
 
@@ -497,12 +498,12 @@ def test_cli_device_overrides_config(tmp_path, monkeypatch):
     path = write_config(tmp_path, "")
     captured = []
     monkeypatch.setattr(
-        pm,
+        cli,
         "run_daemon",
         lambda config, _stop: captured.append(config.device_path),
     )
 
-    result = pm.main(
+    result = cli.main(
         ["--config", str(path), "--device", "/dev/input/event42"]
     )
 

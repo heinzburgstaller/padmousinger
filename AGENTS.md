@@ -10,11 +10,17 @@
 
 ## Useful files
 
-- `padmousinger.py`: configuration, pure mouse state machine, device discovery,
-  event loop, grabbing, reconnects, and output lifecycle.
+- `padmousinger.py`: compatibility launcher for source and installed execution.
+- `padmousinger/config.py`: configuration models, parsing, and validation.
+- `padmousinger/logic.py`: pure mouse/keyboard state machine and axis normalization.
+- `padmousinger/service.py`: device discovery, event loop, grabbing, reconnects,
+  and output lifecycle.
+- `padmousinger/cli.py`: command-line arguments, signals, and exit handling.
+- `padmousinger/errors.py`, `padmousinger/utils.py`: shared exceptions and helpers.
 - `padmousinger.ini`: documented example configuration.
 - `padmousinger.service`, `install.sh`, `uninstall.sh`: system-service setup.
-- `README.md`: user-facing behavior, configuration, installation, and testing.
+- `README.md` and `docs/`: linked user-facing behavior, configuration,
+  installation, testing, and troubleshooting documentation.
 - `tests/`: unit, integration, installer, and opt-in uinput E2E coverage.
 
 ## Development conventions
