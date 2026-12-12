@@ -7,6 +7,7 @@ import math
 from collections.abc import Mapping
 
 from .config import (
+    TOGGLE,
     AxisKeyMapping,
     AxisRelativeMapping,
     ClickSource,
@@ -47,6 +48,11 @@ class AxisRange:
         if denominator == 0:
             return 0.0
         return max(-1.0, min(1.0, (raw_value - center) / denominator))
+
+
+# Standard signed 16-bit gamepad axis range used as the default for axes
+# whose physical range is not yet known.
+DEFAULT_SIGNED_AXIS_RANGE = AxisRange(-32768, 32767)
 
 
 class MouseState:
@@ -90,7 +96,7 @@ class MouseState:
         self._axes = dict.fromkeys(configured_axes, 0.0)
         self._axis_ranges = dict(axis_ranges or {})
         for axis in self._axes:
-            self._axis_ranges.setdefault(axis, AxisRange(-32768, 32767))
+            self._axis_ranges.setdefault(axis, DEFAULT_SIGNED_AXIS_RANGE)
         self._axis_key_directions: dict[int, int] = {}
         self._axis_relative_directions: dict[int, int] = {}
         self._axis_repeat_elapsed: dict[int, float] = {}
@@ -113,7 +119,7 @@ class MouseState:
 
     @property
     def active(self) -> bool:
-        if self.config.activation_mode == "toggle":
+        if self.config.activation_mode == TOGGLE:
             return self._toggle_active
         return all(
             button in self._held_activation for button in self.config.activation_buttons
@@ -374,7 +380,7 @@ class MouseState:
             else:
                 # Ignore Linux key-repeat events (value 2).
                 return
-            if self.config.activation_mode == "toggle":
+            if self.config.activation_mode == TOGGLE:
                 if not self._held_activation:
                     # A new toggle chord starts only after every button was
                     # released, preventing finger adjustments from retriggering.

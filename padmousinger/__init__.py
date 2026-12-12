@@ -3,6 +3,8 @@
 from .cli import DEFAULT_CONFIG_PATH, build_parser, main
 from .config import (
     DEFAULTS,
+    HOLD,
+    TOGGLE,
     AxisKeyMapping,
     AxisRelativeMapping,
     ButtonKeyMapping,
@@ -11,7 +13,7 @@ from .config import (
     load_config,
 )
 from .errors import ConfigError, DeviceDisconnected, DeviceError, DeviceNotFound
-from .logic import AxisRange, MouseState
+from .logic import DEFAULT_SIGNED_AXIS_RANGE, AxisRange, MouseState
 from .service import (
     create_output,
     input_device_paths,
@@ -26,6 +28,9 @@ from .service import (
 __all__ = [
     "DEFAULTS",
     "DEFAULT_CONFIG_PATH",
+    "DEFAULT_SIGNED_AXIS_RANGE",
+    "HOLD",
+    "TOGGLE",
     "AxisKeyMapping",
     "AxisRange",
     "AxisRelativeMapping",
