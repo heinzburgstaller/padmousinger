@@ -109,5 +109,3 @@ D-pad directions and volume repeat while held. Wheel speed follows stick tilt
 and accelerates during sustained full tilt for fast long-list scrolling. Every
 source and target is configurable; see
 [Keyboard, media-key, and mouse mappings](configuration.md#keyboard-media-key-and-mouse-mappings).
-The built-in defaults leave these optional mappings empty for compatibility
-with existing configurations.

@@ -71,9 +71,9 @@ device_name = padmousinger-virtual-mouse
 | `device.path` | `auto`, an `/dev/input/eventX` path, or preferably a stable `/dev/input/by-id/...` symlink |
 | `device.grab_in_mouse_mode` | Exclusively grab the selected evdev gamepad while mouse mode is active; defaults to `true` |
 | `mapping.activation_mode` | `hold` while the full chord is held, or `toggle` to latch on each full, rearmed chord press |
-| `activation_buttons` | Comma-separated digital buttons forming the activation chord |
-| `move_x_axis`, `move_y_axis` | Analog stick axes used for pointer movement |
-| `left_click_button`, `right_click_button` | One or more `BTN_*` / `ABS_*` click sources separated by `\|`; any source can press, and all must be released to release |
+| `mapping.activation_buttons` | Comma-separated digital buttons forming the activation chord |
+| `mapping.move_x_axis`, `mapping.move_y_axis` | Analog stick axes used for pointer movement |
+| `mapping.left_click_button`, `mapping.right_click_button` | One or more `BTN_*` / `ABS_*` click sources separated by `\|`; any source can press, and all must be released to release |
 | `deadzone` | Center travel ignored, from `0` up to (but not including) `1` |
 | `speed` | Full-tilt starting speed in relative pixels per second |
 | `max_speed` | Full-tilt speed cap after sustained movement; must be at least `speed` |

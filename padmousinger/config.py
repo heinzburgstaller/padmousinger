@@ -15,6 +15,10 @@ from .utils import _require_evdev, ecodes
 # Linux UINPUT_MAX_NAME_SIZE is 80 including the terminating NUL byte.
 MAX_OUTPUT_NAME_BYTES = 79
 
+# Activation mode constants
+HOLD = "hold"
+TOGGLE = "toggle"
+
 DEFAULTS = {
     "device": {"path": "auto", "grab_in_mouse_mode": "true"},
     "mapping": {
@@ -311,6 +315,20 @@ def _validate_mappings(
         raise ConfigError("Keyboard mappings contain duplicate target keys")
 
 
+def _config_float(
+    parser: configparser.ConfigParser, section: str, option: str
+) -> float:
+    """Read a float option, wrapping ValueError as ConfigError."""
+    try:
+        return parser.getfloat(
+            section, option, fallback=float(DEFAULTS[section][option])
+        )
+    except ValueError as exc:
+        raise ConfigError(
+            f"Invalid numeric {section} setting: {option}: {exc}"
+        ) from exc
+
+
 def load_config(path: os.PathLike[str] | str) -> Config:
     """Load and validate an INI configuration file."""
     config_path = Path(path)
@@ -341,8 +359,8 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         return parser.get(section, option, fallback=DEFAULTS[section][option]).strip()
 
     activation_mode = value("mapping", "activation_mode").lower()
-    if activation_mode not in ("hold", "toggle"):
-        raise ConfigError("mapping.activation_mode must be 'hold' or 'toggle'")
+    if activation_mode not in (HOLD, TOGGLE):
+        raise ConfigError(f"mapping.activation_mode must be {HOLD!r} or {TOGGLE!r}")
 
     activation_names = _split_button_names(value("mapping", "activation_buttons"))
     activation = tuple(
@@ -389,84 +407,23 @@ def load_config(path: os.PathLike[str] | str) -> Config:
         (move_x_axis, move_y_axis),
     )
 
-    try:
-        deadzone = parser.getfloat(
-            "movement", "deadzone", fallback=float(DEFAULTS["movement"]["deadzone"])
-        )
-        speed = parser.getfloat(
-            "movement", "speed", fallback=float(DEFAULTS["movement"]["speed"])
-        )
-        max_speed = parser.getfloat(
-            "movement",
-            "max_speed",
-            fallback=float(DEFAULTS["movement"]["max_speed"]),
-        )
-        response_curve = parser.getfloat(
-            "movement",
-            "response_curve",
-            fallback=float(DEFAULTS["movement"]["response_curve"]),
-        )
-        acceleration_time = parser.getfloat(
-            "movement",
-            "acceleration_time",
-            fallback=float(DEFAULTS["movement"]["acceleration_time"]),
-        )
-        direction_reset_angle = parser.getfloat(
-            "movement",
-            "direction_reset_angle",
-            fallback=float(DEFAULTS["movement"]["direction_reset_angle"]),
-        )
-        updates = parser.getfloat(
-            "movement",
-            "updates_per_second",
-            fallback=float(DEFAULTS["movement"]["updates_per_second"]),
-        )
-    except ValueError as exc:
-        raise ConfigError(f"Invalid numeric movement setting: {exc}") from exc
+    deadzone = _config_float(parser, "movement", "deadzone")
+    speed = _config_float(parser, "movement", "speed")
+    max_speed = _config_float(parser, "movement", "max_speed")
+    response_curve = _config_float(parser, "movement", "response_curve")
+    acceleration_time = _config_float(parser, "movement", "acceleration_time")
+    direction_reset_angle = _config_float(parser, "movement", "direction_reset_angle")
+    updates = _config_float(parser, "movement", "updates_per_second")
 
-    try:
-        axis_threshold = parser.getfloat(
-            "keyboard",
-            "axis_threshold",
-            fallback=float(DEFAULTS["keyboard"]["axis_threshold"]),
-        )
-        axis_repeat_delay = parser.getfloat(
-            "keyboard",
-            "axis_repeat_delay",
-            fallback=float(DEFAULTS["keyboard"]["axis_repeat_delay"]),
-        )
-        axis_repeat_interval = parser.getfloat(
-            "keyboard",
-            "axis_repeat_interval",
-            fallback=float(DEFAULTS["keyboard"]["axis_repeat_interval"]),
-        )
-    except ValueError as exc:
-        raise ConfigError(f"Invalid numeric keyboard setting: {exc}") from exc
+    axis_threshold = _config_float(parser, "keyboard", "axis_threshold")
+    axis_repeat_delay = _config_float(parser, "keyboard", "axis_repeat_delay")
+    axis_repeat_interval = _config_float(parser, "keyboard", "axis_repeat_interval")
 
-    try:
-        mouse_deadzone = parser.getfloat(
-            "mouse", "deadzone", fallback=float(DEFAULTS["mouse"]["deadzone"])
-        )
-        mouse_speed = parser.getfloat(
-            "mouse", "speed", fallback=float(DEFAULTS["mouse"]["speed"])
-        )
-        mouse_max_speed = parser.getfloat(
-            "mouse",
-            "max_speed",
-            fallback=float(DEFAULTS["mouse"]["max_speed"]),
-        )
-        mouse_acceleration_time = parser.getfloat(
-            "mouse",
-            "acceleration_time",
-            fallback=float(DEFAULTS["mouse"]["acceleration_time"]),
-        )
-        mouse_response_curve = parser.getfloat(
-            "mouse",
-            "response_curve",
-            fallback=float(DEFAULTS["mouse"]["response_curve"]),
-        )
-    except ValueError as exc:
-        raise ConfigError(f"Invalid numeric mouse setting: {exc}") from exc
+    mouse_deadzone = _config_float(parser, "mouse", "deadzone")
+    mouse_speed = _config_float(parser, "mouse", "speed")
+    mouse_max_speed = _config_float(parser, "mouse", "max_speed")
+    mouse_acceleration_time = _config_float(parser, "mouse", "acceleration_time")
+    mouse_response_curve = _config_float(parser, "mouse", "response_curve")
 
     if not math.isfinite(deadzone) or not 0.0 <= deadzone < 1.0:
         raise ConfigError("movement.deadzone must be at least 0 and less than 1")
