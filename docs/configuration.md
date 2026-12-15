@@ -68,8 +68,8 @@ device_name = padmousinger-virtual-mouse
 
 | Option | Meaning |
 | --- | --- |
-| `device.path` | `auto`, an `/dev/input/eventX` path, or preferably a stable `/dev/input/by-id/...` symlink |
-| `device.grab_in_mouse_mode` | Exclusively grab the selected evdev gamepad while mouse mode is active; defaults to `true` |
+| `device.path` | `auto` to monitor all fully compatible gamepads, or an explicit `/dev/input/eventX` path / stable `/dev/input/by-id/...` symlink to pin one |
+| `device.grab_in_mouse_mode` | Exclusively grab only the owning evdev gamepad while mouse mode is active; defaults to `true` |
 | `mapping.activation_mode` | `hold` while the full chord is held, or `toggle` to latch on each full, rearmed chord press |
 | `mapping.activation_buttons` | Comma-separated digital buttons forming the activation chord |
 | `mapping.move_x_axis`, `mapping.move_y_axis` | Analog stick axes used for pointer movement |
@@ -93,7 +93,7 @@ device_name = padmousinger-virtual-mouse
 | `mouse.max_speed` | Relative-event rate cap reached after sustained full tilt; must be at least `mouse.speed` |
 | `mouse.acceleration_time` | Seconds of continuous full tilt needed to reach `mouse.max_speed`; must be greater than `0` |
 | `mouse.response_curve` | Analog relative-event response exponent; `1` is linear and higher values slow partial tilts more |
-| `output.device_name` | Name of the virtual evdev input device (at most 79 UTF-8 bytes) |
+| `output.device_name` | Name of the one shared, persistent virtual evdev input device (at most 79 UTF-8 bytes) |
 
 For example, `right_click_button = BTN_TR2 | ABS_RZ` works with either an
 XInput-style digital trigger or a DualShock 4 analog trigger. A `BTN_*` source
@@ -116,9 +116,9 @@ tilt starts at `speed`. Holding approximately the same direction then smoothly
 raises the speed toward `max_speed` over `acceleration_time`.
 
 Reducing tilt slows the pointer immediately, even after acceleration. Returning
-to the deadzone, deactivating mouse mode, disconnecting, or turning by more than
-`direction_reset_angle` resets the acceleration phase. Smaller adjustments do
-not reset it. Movement uses elapsed time rather than update counts, so the
+to the deadzone, deactivating mouse mode, an owner disconnect, or turning by
+more than `direction_reset_angle` resets the acceleration phase. Smaller
+adjustments do not reset it. Movement uses elapsed time rather than update counts, so the
 response stays consistent across update rates and delayed updates cannot cause
 an unbounded jump.
 
@@ -216,9 +216,9 @@ tilt resets acceleration; setting `max_speed = speed` disables it.
 Fractional events accumulate between updates so slow scrolling is not lost, and
 there is no fixed repeat delay for relative events. The daemon's
 `movement.updates_per_second` limits both key-repeat and analog relative-event
-frequency. Neutralizing or reversing the axis, leaving mouse mode,
-disconnecting, or shutting down releases any held key, stops relative events,
-and resets acceleration and fractional progress.
+frequency. Neutralizing or reversing the axis, leaving mouse mode, an owner
+disconnect, or shutting down releases any held key, stops relative events, and
+resets acceleration and fractional progress.
 
 Controllers with digital D-pad buttons can use entries such as
 `BTN_DPAD_UP:KEY_UP` in `button_map` instead of HAT-axis entries. Controllers
@@ -256,10 +256,28 @@ key or remove the entry.
 
 ## Automatic discovery and configuration validation
 
-Automatic discovery selects the first device with every required button and
-axis and at least one available alternative for each click setting. With
-multiple controllers, set an explicit `/dev/input/by-id/` path;
+`device.path = auto` monitors **all** fully compatible gamepads instead of
+selecting only the first one. A fully compatible gamepad advertises every
+required activation and movement control, every enabled optional keyboard/mouse
+mapping source, and at least one source in each `|` click-alternative group.
+An explicit `device.path` or `--device` pins padmousinger to that single gamepad.
+Prefer a stable `/dev/input/by-id/` path for explicit selection;
 `/dev/input/eventX` numbers can change across reboots or reconnects.
+
+All compatible gamepads share one global mouse mode and one persistent virtual
+output. While mouse mode is idle, the first gamepad to complete the chord owns
+the session. Only the owner controls mapped outputs or deactivates mouse mode.
+In toggle mode, the owner must use the normal rearmed sequence: release every
+activation button, then press the full chord again. In hold mode, the session
+ends when the owner releases any chord button. Other gamepads remain ungrabbed
+and are ignored by padmousinger; when grabbing is enabled, only the owner is
+grabbed.
+
+Activation attempts during another owner's session are not queued. After
+deactivation or an owner disconnect, the next owner must make a fresh full
+chord; chords already held on other pads do not cause an automatic handoff.
+Hotplug rescans run roughly every 2 seconds, and logs identify the active
+controller.
 
 Unknown options, unknown event names, duplicate controls, and invalid ranges
 are rejected with configuration errors rather than silently ignored.

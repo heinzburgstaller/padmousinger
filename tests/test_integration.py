@@ -15,12 +15,31 @@ from tests.helpers import FakeOutput, absolute, key, make_config
 class PipeGamepad:
     """A fake evdev device whose descriptor can wake a real selector."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        path="/dev/input/event100",
+        name="pipe gamepad",
+        keys=(),
+        axes=(),
+        axis_values=None,
+        axis_ranges=None,
+    ):
         self._read_fd, self._write_fd = os.pipe()
         os.set_blocking(self._read_fd, False)
         os.set_blocking(self._write_fd, False)
         self._events = deque()
         self._lock = threading.Lock()
+        self._disconnected = False
+        self.path = path
+        self.name = name
+        self._capabilities = {
+            ecodes.EV_KEY: list(keys),
+            ecodes.EV_ABS: [(axis, object()) for axis in axes],
+        }
+        self._axis_values = dict(axis_values or {})
+        self._axis_ranges = dict(axis_ranges or {})
+        self.axis_queries = []
+        self.closed = False
         self.grab_count = 0
         self.ungrab_count = 0
         self.grabbed = False
@@ -31,13 +50,52 @@ class PipeGamepad:
     def fd(self):
         return self._read_fd
 
+    @property
+    def pending_events(self):
+        with self._lock:
+            return len(self._events)
+
+    def capabilities(self):
+        return self._capabilities
+
+    def absinfo(self, axis):
+        from types import SimpleNamespace
+
+        if self._disconnected:
+            raise OSError(errno.ENODEV, "No such device")
+        self.axis_queries.append(axis)
+        if axis in self._axis_ranges:
+            minimum, maximum = self._axis_ranges[axis]
+        elif axis == ecodes.ABS_RZ:
+            minimum, maximum = 0, 255
+        elif axis in (ecodes.ABS_HAT0X, ecodes.ABS_HAT0Y):
+            minimum, maximum = -1, 1
+        else:
+            minimum, maximum = -32768, 32767
+        if axis == ecodes.ABS_RZ or minimum < 0 < maximum:
+            default = 0
+        else:
+            default = (minimum + maximum) // 2
+        return SimpleNamespace(
+            min=minimum,
+            max=maximum,
+            value=self._axis_values.get(axis, default),
+        )
+
     def pump(self, *events):
         with self._lock:
             self._events.extend(events)
             os.write(self._write_fd, b"x")
 
+    def disconnect(self):
+        with self._lock:
+            self._disconnected = True
+            os.write(self._write_fd, b"x")
+
     def read_one(self):
         with self._lock:
+            if self._disconnected:
+                raise OSError(errno.ENODEV, "No such device")
             if self._events:
                 return self._events.popleft()
             while True:
@@ -61,6 +119,9 @@ class PipeGamepad:
         self.grabbed = False
 
     def close(self):
+        if self.closed:
+            return
+        self.closed = True
         os.close(self._read_fd)
         os.close(self._write_fd)
 
@@ -367,18 +428,28 @@ def test_auto_discovery_skips_incompatible_devices_and_virtual_output(monkeypatc
         "/dev/input/event1", config.output_name, all_keys(config), all_axes(config)
     )
     compatible = CapabilityGamepad(
-        "/dev/input/event2", "real pad", all_keys(config), all_axes(config)
+        "/dev/input/event2", "first real pad", all_keys(config), all_axes(config)
+    )
+    second_compatible = CapabilityGamepad(
+        "/dev/input/event3", "second real pad", all_keys(config), all_axes(config)
     )
     devices = {
-        device.path: device for device in (incompatible, virtual_output, compatible)
+        device.path: device
+        for device in (
+            incompatible,
+            virtual_output,
+            compatible,
+            second_compatible,
+        )
     }
     monkeypatch.setattr(pm, "input_device_paths", lambda: list(devices))
     monkeypatch.setattr(pm.evdev, "InputDevice", lambda path: devices[path])
 
-    assert pm.open_gamepad(config) is compatible
+    assert pm.open_gamepads(config) == [compatible, second_compatible]
     assert incompatible.closed
     assert virtual_output.closed
     assert not compatible.closed
+    assert not second_compatible.closed
 
 
 def test_click_alternatives_accept_xinput_or_dualshock_capabilities():
@@ -497,43 +568,33 @@ def test_list_devices_closes_each_opened_device(monkeypatch):
 
 def test_daemon_disconnect_releases_buttons_closes_device_and_reconnects(monkeypatch):
     config = make_config(
+        activation_mode="hold",
         button_mappings=(
             config_types.ButtonKeyMapping(ecodes.BTN_SELECT, ecodes.KEY_ENTER),
+        ),
+    )
+    device = managed_gamepad(config, "/dev/input/event8", "disconnecting pad")
+    with MultiDeviceRuntime(monkeypatch, config, device) as runtime:
+        press_chord(device, config)
+        device.pump(
+            key(config.left_click_sources[0].code),
+            key(ecodes.BTN_SELECT),
         )
-    )
-    device = CapabilityGamepad(
-        "/dev/input/event8", "disconnecting pad", all_keys(config), all_axes(config)
-    )
-    output = FakeOutput()
-    stop = threading.Event()
-    open_attempts = []
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.KEY_ENTER, 1) in runtime.output.writes)
+        runtime.drop(device)
+        wait_for(lambda: device.closed)
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes)
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.KEY_ENTER, 0) in runtime.output.writes)
 
-    def fake_wait(_config, _stop):
-        open_attempts.append(True)
-        if len(open_attempts) == 1:
-            return device
-        stop.set()
-        return None
+        replacement = managed_gamepad(config, device.path, "replacement")
+        runtime.add(replacement)
+        press_chord(replacement, config)
+        wait_for(lambda: replacement.grabbed)
 
-    def fake_run(_device, state, mouse_output, _stop):
-        for button in config.activation_buttons:
-            state.handle_event(key(button), mouse_output)
-        state.handle_event(key(config.left_click_sources[0].code), mouse_output)
-        state.handle_event(key(ecodes.BTN_SELECT), mouse_output)
-        raise pm.DeviceDisconnected("simulated unplug")
-
-    monkeypatch.setattr(pm, "create_output", lambda _config: output)
-    monkeypatch.setattr(pm, "wait_for_gamepad", fake_wait)
-    monkeypatch.setattr(pm, "run_device", fake_run)
-    monkeypatch.setattr(pm, "DEVICE_RETRY_SECONDS", 0)
-
-    pm.run_daemon(config, stop)
-
-    assert len(open_attempts) == 2
     assert device.closed
-    assert output.closed
-    assert (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in output.writes
-    assert (ecodes.EV_KEY, ecodes.KEY_ENTER, 0) in output.writes
+    assert runtime.output.closed
+    assert (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes
+    assert (ecodes.EV_KEY, ecodes.KEY_ENTER, 0) in runtime.output.writes
 
 
 def test_auto_discovery_surfaces_permission_errors(monkeypatch):
@@ -634,31 +695,558 @@ def test_create_output_advertises_configured_keys_and_relative_events(monkeypatc
 
 
 def test_daemon_initialization_disconnect_reconnects(monkeypatch):
-    config = make_config()
-    device = CapabilityGamepad(
-        "/dev/input/event8", "early disconnect", all_keys(config), all_axes(config)
-    )
-    output = FakeOutput()
-    stop = threading.Event()
-    open_attempts = []
+    config = make_config(activation_mode="hold")
+    device = managed_gamepad(config, "/dev/input/event8", "early disconnect")
 
     def fail_absinfo(_axis):
-        raise OSError(19, "No such device")
-
-    def fake_wait(_config, _stop):
-        open_attempts.append(True)
-        if len(open_attempts) == 1:
-            return device
-        stop.set()
-        return None
+        raise OSError(errno.ENODEV, "No such device")
 
     monkeypatch.setattr(device, "absinfo", fail_absinfo)
-    monkeypatch.setattr(pm, "create_output", lambda _config: output)
-    monkeypatch.setattr(pm, "wait_for_gamepad", fake_wait)
-    monkeypatch.setattr(pm, "DEVICE_RETRY_SECONDS", 0)
+    with MultiDeviceRuntime(monkeypatch, config, device) as runtime:
+        wait_for(lambda: device in runtime.opened)
+        runtime.unpublish(device)
+        press_chord(device, config)
+        wait_for(lambda: device.closed)
 
-    pm.run_daemon(config, stop)
+        replacement = managed_gamepad(config, device.path, "replacement")
+        runtime.add(replacement)
+        press_chord(replacement, config)
+        wait_for(lambda: replacement.grabbed)
 
-    assert len(open_attempts) == 2
     assert device.closed
-    assert output.closed
+    assert runtime.output.closed
+
+
+class PausedOwnerOnlySelector:
+    """Return only the owner's readiness once, leaving other queues pending."""
+
+    def __init__(self, delegate, owner, pause_requested, paused, resume):
+        self.delegate = delegate
+        self.owner = owner
+        self.pause_requested = pause_requested
+        self.paused = paused
+        self.resume = resume
+
+    def register(self, fd, events, data=None):
+        return self.delegate.register(fd, events, data)
+
+    def unregister(self, fd):
+        return self.delegate.unregister(fd)
+
+    def close(self):
+        self.delegate.close()
+
+    def select(self, timeout=None):
+        ready = self.delegate.select(timeout)
+        if self.pause_requested.is_set() and ready:
+            self.pause_requested.clear()
+            self.paused.set()
+            if not self.resume.wait(1):
+                raise AssertionError("Timed out waiting to resume selector")
+            ready = self.delegate.select(0)
+            return [item for item in ready if item[0].data.device is self.owner]
+        return ready
+
+
+class MultiDeviceRuntime:
+    """Run the real daemon against a dynamically changing fake input directory."""
+
+    def __init__(self, monkeypatch, config, *devices, expect_errors=False):
+        self.config = config
+        self.expect_errors = expect_errors
+        self.output = FakeOutput()
+        self.stop_event = threading.Event()
+        self.available = {device.path: device for device in devices}
+        self.devices = list(devices)
+        self.opened = []
+        self.errors = []
+        monkeypatch.setattr(pm, "create_output", lambda _config: self.output)
+        monkeypatch.setattr(pm, "input_device_paths", lambda: sorted(self.available))
+        monkeypatch.setattr(pm, "DEVICE_RETRY_SECONDS", 0.01)
+
+        def open_device(path):
+            try:
+                device = self.available[path]
+            except KeyError as exc:
+                raise OSError(errno.ENOENT, "No such device", path) from exc
+            self.opened.append(device)
+            return device
+
+        monkeypatch.setattr(pm.evdev, "InputDevice", open_device)
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        try:
+            pm.run_daemon(self.config, self.stop_event)
+        except Exception as exc:  # noqa: BLE001 - surfaced during test cleanup
+            self.errors.append(exc)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.stop_event.set()
+        self.thread.join(timeout=2)
+        for device in self.devices:
+            device.close()
+        assert not self.thread.is_alive()
+        if exc_type is None and not self.expect_errors:
+            assert self.errors == []
+        return False
+
+    def add(self, device):
+        self.available[device.path] = device
+        self.devices.append(device)
+
+    def unpublish(self, device):
+        self.available.pop(device.path, None)
+
+    def drop(self, device):
+        self.unpublish(device)
+        device.disconnect()
+
+
+def managed_gamepad(config, path, name, *, axis_values=None, axis_ranges=None):
+    return PipeGamepad(
+        path,
+        name,
+        all_keys(config),
+        all_axes(config),
+        axis_values=axis_values,
+        axis_ranges=axis_ranges,
+    )
+
+
+def press_chord(device, config):
+    device.pump(*(key(button) for button in config.activation_buttons))
+
+
+def release_chord(device, config):
+    device.pump(*(key(button, 0) for button in config.activation_buttons))
+
+
+@pytest.mark.parametrize("activation_mode", ["hold", "toggle"])
+def test_second_gamepad_activates_and_non_owner_is_isolated(
+    monkeypatch, activation_mode
+):
+    config = make_config(
+        activation_mode=activation_mode,
+        speed=100,
+        updates_per_second=100,
+    )
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    second = managed_gamepad(config, "/dev/input/event101", "second")
+    with MultiDeviceRuntime(monkeypatch, config, first, second) as runtime:
+        press_chord(second, config)
+        wait_for(lambda: second.grabbed)
+        assert not first.grabbed
+
+        second.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes)
+        second.pump(absolute(config.move_x_axis, 0))
+        second.pump(
+            key(config.left_click_sources[0].code),
+            key(ecodes.BTN_SELECT),
+        )
+        wait_for(
+            lambda: (ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 1) in runtime.output.writes
+        )
+        runtime.output.writes.clear()
+
+        # A non-owner chord, click, axis, and release cannot affect the session
+        # or release the owner's held click and keyboard key.
+        press_chord(first, config)
+        first.pump(
+            absolute(config.move_x_axis, -32768),
+            key(config.left_click_sources[0].code),
+            key(ecodes.BTN_SELECT),
+        )
+        release_chord(first, config)
+        first.pump(
+            key(config.left_click_sources[0].code, 0),
+            key(ecodes.BTN_SELECT, 0),
+        )
+        wait_for(lambda: not first.pending_events)
+        time.sleep(0.02)
+        assert runtime.output.writes == []
+        assert second.grabbed
+        assert not first.grabbed
+
+        # The owner still works after the isolated non-owner input.
+        second.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes)
+        second.pump(absolute(config.move_x_axis, 0))
+
+        if activation_mode == "hold":
+            second.pump(key(config.activation_buttons[0], 0))
+        else:
+            release_chord(second, config)
+            press_chord(second, config)
+        wait_for(lambda: not second.grabbed)
+        assert (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes
+        assert (ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 0) in runtime.output.writes
+
+        # The attempted non-owner chord was released, so a fresh chord can claim.
+        press_chord(first, config)
+        wait_for(lambda: first.grabbed)
+        assert not second.grabbed
+        first.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes)
+
+
+def test_chord_cannot_span_gamepads(monkeypatch):
+    config = make_config(activation_mode="hold")
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    second = managed_gamepad(config, "/dev/input/event101", "second")
+    with MultiDeviceRuntime(monkeypatch, config, first, second) as runtime:
+        split = len(config.activation_buttons) // 2
+        first.pump(*(key(button) for button in config.activation_buttons[:split]))
+        second.pump(*(key(button) for button in config.activation_buttons[split:]))
+        first.pump(absolute(config.move_x_axis, 32767))
+        second.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: not first.pending_events and not second.pending_events)
+        time.sleep(0.05)
+        assert runtime.output.writes == []
+        assert not first.grabbed
+        assert not second.grabbed
+
+
+def test_held_non_owner_chord_requires_full_release_before_handoff(monkeypatch):
+    config = make_config(activation_mode="hold", speed=100)
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    second = managed_gamepad(config, "/dev/input/event101", "second")
+    with MultiDeviceRuntime(monkeypatch, config, first, second):
+        press_chord(first, config)
+        wait_for(lambda: first.grabbed)
+        # Queue the non-owner chord and owner release in the same readiness
+        # batch. The owner is processed last so the attempt stays suppressed.
+        press_chord(second, config)
+        first.pump(key(config.activation_buttons[0], 0))
+        wait_for(lambda: not first.grabbed)
+
+        # Re-pressing only part of a chord held during the first session is stale.
+        second.pump(key(config.activation_buttons[0], 0))
+        press_chord(second, config)
+        time.sleep(0.05)
+        assert not second.grabbed
+
+        release_chord(second, config)
+        press_chord(second, config)
+        wait_for(lambda: second.grabbed)
+        assert not first.grabbed
+
+
+def test_hotplugged_gamepad_and_reused_path_can_activate(monkeypatch):
+    config = make_config(activation_mode="hold")
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    with MultiDeviceRuntime(monkeypatch, config, first) as runtime:
+        press_chord(first, config)
+        wait_for(lambda: first.grabbed)
+        second = managed_gamepad(config, "/dev/input/event101", "second")
+        runtime.add(second)
+        runtime.unpublish(first)
+        first.disconnect()
+        wait_for(lambda: first.closed)
+
+        press_chord(second, config)
+        wait_for(lambda: second.grabbed)
+        runtime.drop(second)
+        wait_for(lambda: second.closed)
+
+        replacement = managed_gamepad(config, second.path, "replacement")
+        runtime.add(replacement)
+        press_chord(replacement, config)
+        wait_for(lambda: replacement.grabbed)
+        assert replacement is not second
+
+
+def test_owner_disconnect_releases_outputs_and_preserves_other_gamepad(monkeypatch):
+    config = make_config(activation_mode="hold")
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    other = managed_gamepad(config, "/dev/input/event101", "other")
+    with MultiDeviceRuntime(monkeypatch, config, owner, other) as runtime:
+        owner.pump(*(key(button) for button in config.activation_buttons))
+        owner.pump(
+            key(config.left_click_sources[0].code),
+            key(ecodes.BTN_SELECT),
+        )
+        wait_for(
+            lambda: (ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 1) in runtime.output.writes
+        )
+        runtime.drop(owner)
+        wait_for(lambda: owner.closed)
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes)
+        wait_for(
+            lambda: (ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 0) in runtime.output.writes
+        )
+
+        press_chord(other, config)
+        wait_for(lambda: other.grabbed)
+        assert not owner.grabbed
+
+
+def test_idle_disconnect_does_not_interrupt_owner(monkeypatch):
+    config = make_config(activation_mode="hold", speed=100)
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    idle = managed_gamepad(config, "/dev/input/event101", "idle")
+    with MultiDeviceRuntime(monkeypatch, config, owner, idle) as runtime:
+        press_chord(owner, config)
+        wait_for(lambda: owner.grabbed)
+        runtime.drop(idle)
+        wait_for(lambda: idle.closed)
+        owner.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes)
+        assert owner.grabbed
+        assert not owner.closed
+
+
+def test_grab_failure_rolls_back_candidate_activation(monkeypatch):
+    config = make_config(activation_mode="hold")
+    busy = managed_gamepad(config, "/dev/input/event100", "busy")
+    busy.grab_error = OSError(errno.EBUSY, "Device or resource busy")
+    with MultiDeviceRuntime(monkeypatch, config, busy, expect_errors=True) as runtime:
+        press_chord(busy, config)
+        wait_for(lambda: runtime.errors)
+        assert not busy.grabbed
+        assert busy.closed
+        assert runtime.output.closed
+
+
+def test_multi_device_shutdown_closes_every_gamepad_and_releases_output(monkeypatch):
+    config = make_config(activation_mode="hold")
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    idle = managed_gamepad(config, "/dev/input/event101", "idle")
+    runtime = MultiDeviceRuntime(monkeypatch, config, owner, idle)
+    runtime.thread.start()
+    press_chord(owner, config)
+    owner.pump(key(config.left_click_sources[0].code))
+    wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in runtime.output.writes)
+    runtime.stop_event.set()
+    runtime.thread.join(timeout=2)
+    assert not runtime.thread.is_alive()
+    assert runtime.errors == []
+    assert owner.closed
+    assert idle.closed
+    assert not owner.grabbed
+    assert runtime.output.closed
+    assert (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes
+
+
+def test_explicit_path_ignores_other_compatible_gamepads(monkeypatch):
+    config = make_config(activation_mode="hold", device_path="/dev/input/event100")
+    selected = managed_gamepad(config, config.device_path, "selected")
+    other = managed_gamepad(config, "/dev/input/event101", "other")
+    with MultiDeviceRuntime(monkeypatch, config, selected, other) as runtime:
+        press_chord(other, config)
+        time.sleep(0.05)
+        assert not other.grabbed
+        assert other not in runtime.opened
+        assert runtime.output.writes == []
+
+        press_chord(selected, config)
+        wait_for(lambda: selected.grabbed)
+        assert runtime.opened == [selected]
+
+
+def test_handoff_uses_new_owner_axis_range_and_snapshot(monkeypatch):
+    config = make_config(activation_mode="hold", speed=100)
+    first = managed_gamepad(config, "/dev/input/event100", "signed axes")
+    second = managed_gamepad(
+        config,
+        "/dev/input/event101",
+        "unsigned axes",
+        axis_values={config.move_x_axis: 255},
+        axis_ranges={config.move_x_axis: (0, 255)},
+    )
+    with MultiDeviceRuntime(monkeypatch, config, first, second) as runtime:
+        press_chord(first, config)
+        wait_for(lambda: first.grabbed)
+        first.pump(key(config.activation_buttons[0], 0))
+        wait_for(lambda: not first.grabbed)
+        runtime.output.writes.clear()
+
+        # The new owner starts fully deflected on a 0..255 axis. Reusing the
+        # previous owner's signed range would not produce immediate movement.
+        press_chord(second, config)
+        wait_for(
+            lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes,
+            timeout=0.2,
+        )
+        assert second.grabbed
+
+
+def test_multi_gamepad_ownership_without_grabbing(monkeypatch):
+    config = make_config(activation_mode="hold", grab_in_mouse_mode=False, speed=100)
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    second = managed_gamepad(config, "/dev/input/event101", "second")
+    with MultiDeviceRuntime(monkeypatch, config, first, second) as runtime:
+        press_chord(second, config)
+        second.pump(absolute(config.move_x_axis, 32767))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, 1) in runtime.output.writes)
+        assert second.grab_count == 0
+        second.pump(absolute(config.move_x_axis, 0))
+
+        second.pump(key(config.left_click_sources[0].code))
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in runtime.output.writes)
+        second.pump(key(config.activation_buttons[0], 0))
+        wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 0) in runtime.output.writes)
+
+        press_chord(first, config)
+        first.pump(absolute(config.move_x_axis, -32768))
+        wait_for(lambda: (ecodes.EV_REL, ecodes.REL_X, -1) in runtime.output.writes)
+        assert first.grab_count == 0
+        assert second.grab_count == 0
+        assert first.ungrab_count == 0
+        assert second.ungrab_count == 0
+
+
+@pytest.mark.parametrize("end_session", ["deactivate", "disconnect"])
+def test_queued_non_owner_chord_is_not_a_handoff(monkeypatch, end_session):
+    config = make_config(activation_mode="hold")
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    other = managed_gamepad(config, "/dev/input/event101", "other")
+    real_selector = pm.selectors.DefaultSelector
+    pause_requested = threading.Event()
+    paused = threading.Event()
+    resume = threading.Event()
+
+    def make_selector():
+        return PausedOwnerOnlySelector(
+            real_selector(), owner, pause_requested, paused, resume
+        )
+
+    monkeypatch.setattr(pm.selectors, "DefaultSelector", make_selector)
+    with MultiDeviceRuntime(monkeypatch, config, owner, other) as runtime:
+        press_chord(owner, config)
+        wait_for(lambda: owner.grabbed)
+
+        pause_requested.set()
+        press_chord(other, config)
+        wait_for(lambda: paused.is_set())
+        if end_session == "deactivate":
+            owner.pump(key(config.activation_buttons[0], 0))
+        else:
+            # Disconnect only after both devices have pending input.
+            runtime.drop(owner)
+        resume.set()
+
+        if end_session == "deactivate":
+            wait_for(lambda: not owner.grabbed)
+        else:
+            wait_for(lambda: owner.closed)
+        wait_for(lambda: not other.pending_events)
+        time.sleep(0.05)
+        assert not other.grabbed
+
+        release_chord(other, config)
+        press_chord(other, config)
+        wait_for(lambda: other.grabbed)
+
+
+def test_fresh_chord_immediately_after_ungrab_can_activate(monkeypatch):
+    config = make_config(activation_mode="hold")
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    other = managed_gamepad(config, "/dev/input/event101", "other")
+    real_selector = pm.selectors.DefaultSelector
+    pause_requested = threading.Event()
+    paused = threading.Event()
+    resume = threading.Event()
+    injected = False
+
+    def make_selector():
+        return PausedOwnerOnlySelector(
+            real_selector(), owner, pause_requested, paused, resume
+        )
+
+    original_set_grab = pm._set_gamepad_grab
+
+    def inject_fresh_after_ungrab(device, grab):
+        nonlocal injected
+        original_set_grab(device, grab)
+        if device is owner and not grab and not injected:
+            injected = True
+            # This complete release-and-press sequence is newer than the
+            # transition cleanup and must not be suppressed with the old queue.
+            release_chord(other, config)
+            press_chord(other, config)
+
+    monkeypatch.setattr(pm.selectors, "DefaultSelector", make_selector)
+    monkeypatch.setattr(pm, "_set_gamepad_grab", inject_fresh_after_ungrab)
+    with MultiDeviceRuntime(monkeypatch, config, owner, other):
+        press_chord(owner, config)
+        wait_for(lambda: owner.grabbed)
+
+        pause_requested.set()
+        press_chord(other, config)
+        wait_for(lambda: paused.is_set())
+        owner.pump(key(config.activation_buttons[0], 0))
+        resume.set()
+
+        wait_for(lambda: other.grabbed)
+        assert injected
+        assert not owner.grabbed
+
+
+def test_registration_failure_closes_pending_devices(monkeypatch):
+    config = make_config()
+    first = managed_gamepad(config, "/dev/input/event100", "first")
+    failing = managed_gamepad(config, "/dev/input/event101", "failing")
+    pending = managed_gamepad(config, "/dev/input/event102", "pending")
+    real_selector = pm.selectors.DefaultSelector
+
+    class FailingSelector:
+        def __init__(self):
+            self.delegate = real_selector()
+
+        def register(self, fd, events, data=None):
+            if data.device is failing:
+                raise OSError(errno.EIO, "registration failed")
+            return self.delegate.register(fd, events, data)
+
+        def unregister(self, fd):
+            return self.delegate.unregister(fd)
+
+        def close(self):
+            self.delegate.close()
+
+        def select(self, timeout=None):
+            return self.delegate.select(timeout)
+
+    monkeypatch.setattr(pm.selectors, "DefaultSelector", FailingSelector)
+    with MultiDeviceRuntime(
+        monkeypatch, config, first, failing, pending, expect_errors=True
+    ) as runtime:
+        wait_for(lambda: runtime.errors)
+        assert first.closed
+        assert failing.closed
+        assert pending.closed
+        assert runtime.output.closed
+
+
+def test_output_release_failure_still_closes_all_gamepads(monkeypatch):
+    config = make_config(activation_mode="hold")
+    owner = managed_gamepad(config, "/dev/input/event100", "owner")
+    idle = managed_gamepad(config, "/dev/input/event101", "idle")
+    runtime = MultiDeviceRuntime(monkeypatch, config, owner, idle, expect_errors=True)
+    runtime.thread.start()
+    press_chord(owner, config)
+    owner.pump(key(config.left_click_sources[0].code))
+    wait_for(lambda: (ecodes.EV_KEY, ecodes.BTN_LEFT, 1) in runtime.output.writes)
+
+    original_write = runtime.output.write
+
+    def fail_release(event_type, code, value):
+        if value == 0:
+            raise OSError(errno.EIO, "output release failed")
+        original_write(event_type, code, value)
+
+    runtime.output.write = fail_release
+    runtime.stop_event.set()
+    runtime.thread.join(timeout=2)
+    assert not runtime.thread.is_alive()
+    assert runtime.errors
+    assert owner.closed
+    assert idle.closed
+    assert not owner.grabbed
+    assert runtime.output.closed

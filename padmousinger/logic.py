@@ -55,6 +55,75 @@ class AxisRange:
 DEFAULT_SIGNED_AXIS_RANGE = AxisRange(-32768, 32767)
 
 
+class ActivationState:
+    """Track one physical controller's activation chord independently."""
+
+    def __init__(self, config: Config) -> None:
+        self.config = config
+        self._held: set[int] = set()
+        self._toggle_active = False
+        self._toggle_armed = True
+        self._blocked = False
+
+    @property
+    def active(self) -> bool:
+        if self._blocked:
+            return False
+        if self.config.activation_mode == TOGGLE:
+            return self._toggle_active
+        return all(button in self._held for button in self.config.activation_buttons)
+
+    def activate(self) -> None:
+        """Synchronize a freshly created MouseState with its owning tracker."""
+        self._held = set(self.config.activation_buttons)
+        self._toggle_active = self.config.activation_mode == TOGGLE
+        self._toggle_armed = False
+        self._blocked = False
+
+    def reset(self) -> None:
+        self._held.clear()
+        self._toggle_active = False
+        self._toggle_armed = True
+        self._blocked = False
+
+    def handle_event(self, event: object, *, allow_activation: bool = True) -> None:
+        """Consume an activation event, optionally suppressing activation.
+
+        Non-owner controllers still track chord releases while another controller
+        owns mouse mode. A press during that session blocks activation until all
+        its chord buttons have been released, preventing a queued handoff.
+        """
+        if getattr(event, "type", None) != ecodes.EV_KEY:
+            return
+        code = getattr(event, "code", None)
+        if code not in self.config.activation_buttons:
+            return
+        value = getattr(event, "value", None)
+        if value == 0:
+            self._held.discard(code)
+        elif value == 1:
+            self._held.add(code)
+            if not allow_activation:
+                self._blocked = True
+        else:
+            return
+
+        if not self._held:
+            self._toggle_armed = True
+            self._blocked = False
+        if not allow_activation or self._blocked:
+            self._toggle_active = False
+            return
+        if (
+            self.config.activation_mode == TOGGLE
+            and self._toggle_armed
+            and self._held
+            and all(button in self._held for button in self.config.activation_buttons)
+        ):
+            self._toggle_active = not self._toggle_active
+            self._toggle_armed = False
+
+
 class MouseState:
     """Pure gamepad-to-mouse/keyboard state machine, independent of devices."""
 
@@ -65,9 +134,7 @@ class MouseState:
         initial_axis_values: Mapping[int, int] | None = None,
     ) -> None:
         self.config = config
-        self._held_activation: set[int] = set()
-        self._toggle_active = False
-        self._toggle_armed = True
+        self._activation = ActivationState(config)
         self._held_mouse: set[int] = set()
         self._held_keyboard: set[int] = set()
         self._pressed_click_sources: set[ClickSource] = set()
@@ -119,11 +186,7 @@ class MouseState:
 
     @property
     def active(self) -> bool:
-        if self.config.activation_mode == TOGGLE:
-            return self._toggle_active
-        return all(
-            button in self._held_activation for button in self.config.activation_buttons
-        )
+        return self._activation.active
 
     @property
     def held_mouse_buttons(self) -> frozenset[int]:
@@ -345,13 +408,17 @@ class MouseState:
         else:
             self._deactivate(output)
 
+    def activate(self, output: UInput) -> None:
+        """Activate a freshly initialized owner without replaying its chord."""
+        was_active = self.active
+        self._activation.activate()
+        self._finish_activation_transition(output, was_active)
+
     def shutdown(self, output: UInput) -> None:
         """Release output buttons and forget all source state."""
         self._deactivate(output)
-        self._held_activation.clear()
         self._pressed_click_sources.clear()
-        self._toggle_active = False
-        self._toggle_armed = True
+        self._activation.reset()
         self._axes = dict.fromkeys(self._axes, 0.0)
 
     def handle_event(self, event: object, output: UInput) -> None:
@@ -373,24 +440,7 @@ class MouseState:
 
         if code in self.config.activation_buttons:
             was_active = self.active
-            if value == 0:
-                self._held_activation.discard(code)
-            elif value == 1:
-                self._held_activation.add(code)
-            else:
-                # Ignore Linux key-repeat events (value 2).
-                return
-            if self.config.activation_mode == TOGGLE:
-                if not self._held_activation:
-                    # A new toggle chord starts only after every button was
-                    # released, preventing finger adjustments from retriggering.
-                    self._toggle_armed = True
-                elif self._toggle_armed and all(
-                    button in self._held_activation
-                    for button in self.config.activation_buttons
-                ):
-                    self._toggle_active = not self._toggle_active
-                    self._toggle_armed = False
+            self._activation.handle_event(event)
             self._finish_activation_transition(output, was_active)
             return
 

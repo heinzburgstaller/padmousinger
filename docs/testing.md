@@ -23,20 +23,27 @@ validation, hold/toggle chord transitions, analog response and hold acceleration
 digital/analog click alternatives and release behavior, HAT and analog-axis
 key/wheel mappings, keyboard repeat timing, tilt-proportional wheel speed and
 full-tilt acceleration, dynamic gamepad grabbing and its cleanup, device
-discovery, output capabilities, the real selector-based event loop with a fake
-gamepad, interactive installer configuration replacement/backup behavior, and
-staging of the DS4 hidraw udev rule and its uninstall lifecycle.
+discovery, output capabilities, and the real selector-based event loop with fake
+gamepads. Multi-gamepad cases cover ownership and handoff, cross-device chord
+rejection, non-owner isolation, hotplugging, path reuse, disconnects, and
+shutdown. Installer tests cover interactive configuration replacement/backup
+behavior and staging of the DS4 hidraw udev rule and its uninstall lifecycle.
 
 ## End-to-end uinput test
 
 The E2E tests create **virtual gamepads**, start the real daemon, discover and
-grab its virtual input output, inject events, and verify kernel-level mouse and
-keyboard events. Coverage includes digital and analog-trigger mouse clicks,
-keyboard buttons and the Super alias, HAT arrows, analog-volume repeats,
+grab its shared virtual input output, inject events, and verify kernel-level
+mouse and keyboard events. Coverage includes digital and analog-trigger mouse
+clicks, keyboard buttons and the Super alias, HAT arrows, analog-volume repeats,
 full-tilt wheel acceleration, and cleanup. A second source-device observer
-checks that ordinary gamepad events are suppressed during mouse mode and
-restored afterward. The tests need no physical controller or display server and
-do not move the desktop cursor because they grab the output device first.
+checks that the owner's ordinary gamepad events are suppressed during mouse mode
+and restored afterward. The tests need no physical controller or display server
+and do not move the desktop cursor because they grab the output device first.
+
+A multi-gamepad E2E case also verifies first-chord ownership, ignored input from
+an ungrabbed non-owner, owner-only control and grabbing, and a new owner using a
+fresh chord after the previous owner deactivates, all through the same persistent
+virtual output.
 
 The E2E suite is opt-in and skips when `/dev/uinput` or a newly created virtual
 device is missing or inaccessible:

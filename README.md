@@ -19,11 +19,15 @@ screens, without a GUI helper.
 - Analog pointer movement with deadzones, response curves, hold acceleration,
   direction inversion, and configurable update rates.
 - Left/right clicks from digital buttons or analog triggers, including
-  click-and-drag and cleanup on deactivation, disconnect, and shutdown.
+  click-and-drag and cleanup on deactivation, owner disconnect, and shutdown.
 - Optional keyboard, media-key, D-pad, wheel, and other relative-mouse mappings.
-- Dynamic gamepad grabbing while mouse mode is active.
+- Automatic monitoring of all fully compatible gamepads, or pinned single-device
+  selection with an explicit path.
+- One global mouse mode owned by the first gamepad to complete the chord while
+  idle, with a shared persistent virtual output.
+- Dynamic grabbing of only the owning gamepad while mouse mode is active.
 - Installer-managed DS4 hidraw restrictions that keep Steam on grabbable evdev.
-- Automatic controller discovery, validated configuration, and automated tests.
+- Validated configuration and automated tests.
 
 The project is based on the evdev/uinput approach in the inspiring
 [gamepad-mouse](https://github.com/tpastorello/gamepad-mouse) project, but adds a simultaneous activation chord, analog
@@ -48,7 +52,7 @@ the [configuration guide](docs/configuration.md).
 ## Documentation
 
 - [Controls](docs/controls.md) — default and shipped controls, activation modes,
-  clicks, grabbing, and controller limitations.
+  multi-controller ownership, clicks, grabbing, and controller limitations.
 - [Installation](docs/installation.md) — requirements, system service, manual
   running, service management, non-root operation, and uninstallation.
 - [Configuration](docs/configuration.md) — defaults, option reference, movement,
