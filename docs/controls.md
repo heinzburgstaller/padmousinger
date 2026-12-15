@@ -14,11 +14,12 @@ The shipped [`padmousinger.ini`](../padmousinger.ini) defaults to
 | Right thumbstick button | `BTN_THUMBR` |
 | Left shoulder button | `BTN_TL` |
 
-Press the complete chord to turn mouse mode on; release every button, then
-press the full chord again to turn it off. A partial release followed by
-re-pressing one button does not toggle the mode, which prevents accidental
-changes while adjusting your grip. Set `activation_mode = hold` to activate
-mouse mode only while **all** chord buttons are held instead.
+While mouse mode is idle, press the complete chord to turn it on; the owner then
+releases every button and presses the full chord again to turn it off. A partial
+release followed by re-pressing one button does not toggle the mode, which
+prevents accidental changes while adjusting your grip. Set
+`activation_mode = hold` to activate mouse mode only while **all** chord buttons
+on the owner are held instead.
 
 While mouse mode is active:
 
@@ -45,35 +46,54 @@ While mouse mode is active:
 A quick gamepad press-and-release produces one mouse click: pressing emits a
 mouse-button-down event and releasing emits the matching button-up event.
 Holding the gamepad control keeps the mouse button held for click-and-drag; it
-does not auto-repeat clicks. In hold mode, releasing any activation button stops
-movement and releases any held virtual mouse button. Disconnect and normal
-service shutdown also release held clicks and keyboard keys.
+does not auto-repeat clicks. In hold mode, releasing any activation button on
+the owner stops movement and releases any held virtual mouse button. Owner
+disconnect and normal service shutdown also release held clicks and keyboard
+keys.
 
 With `activation_mode = toggle` (the shipped default), pressing the complete
-chord turns mouse mode on and releasing the buttons leaves it on. Release
-**every** activation button, then press the complete chord again to turn it
-off. A partial release followed by re-pressing one button does not toggle it,
+chord turns mouse mode on and releasing the buttons leaves it on. The owner must
+release **every** activation button, then press the complete chord again to turn
+it off. A partial release followed by re-pressing one button does not toggle it,
 which prevents accidental changes while adjusting your grip. Turning mouse mode
 off releases held clicks and keyboard keys and resets acceleration.
 
 With `activation_mode = hold`, mouse mode is active only while **all** chord
-buttons are held; releasing any one of them deactivates the mode.
+buttons on the owner are held; releasing any one of them deactivates the mode.
+
+### Automatic discovery and controller ownership
+
+With `device.path = auto`, padmousinger monitors all fully compatible gamepads;
+an explicit `device.path` or `--device` pins one gamepad. Hotplug rescans run
+roughly every 2 seconds, and logs identify the active controller.
+
+All source gamepads share one global mouse mode and one persistent virtual
+output. While mouse mode is idle, the first gamepad to complete the chord owns
+the session. Only the owner controls mouse mode or deactivates it, using the
+mode-specific rules above. Other gamepads remain ungrabbed and are ignored by
+padmousinger during the session.
+
+Activation attempts on non-owning pads are not queued. After deactivation or an
+owner disconnect, the next session requires a fresh full chord; a chord already
+held on another pad does not automatically take over.
 
 ### Grabbing and limitations
 
-While mouse mode is inactive, no output events are emitted. The source gamepad is
-**not grabbed**, so applications can continue receiving its ordinary gamepad
+While mouse mode is inactive, no output events are emitted and no source
+gamepad is grabbed, so applications can continue receiving ordinary gamepad
 events. With `device.grab_in_mouse_mode = true` (the default), activating mouse
-mode exclusively grabs the selected evdev device. Other evdev and legacy
-`/dev/input/js*` clients then stop receiving its ordinary gamepad events until
-mouse mode is deactivated. Shutdown and disconnect cleanup also release the
-grab. Set the option to `false` to allow gamepad input during mouse mode.
+mode exclusively grabs only the owning evdev device. Other evdev and legacy
+`/dev/input/js*` clients then stop receiving the owner's ordinary gamepad events
+until mouse mode is deactivated. Non-owning pads remain ungrabbed. Shutdown and
+owner-disconnect cleanup also release the grab. Set the option to `false` to
+leave the owner ungrabbed and allow its gamepad input during mouse mode.
 
 Dynamic grabbing has some boundaries. The event that completes the activation
 chord, and events already queued by another application, cannot be recalled.
-Applications can also retain stale button or axis state when the matching
-release or centering event occurs while grabbed. The grab applies only to the
-selected evdev interface; a separate input interface can still receive events.
+Applications can also retain stale button or axis state from the owner when the
+matching release or centering event occurs while grabbed. The grab applies only
+to the owner's evdev interface; a separate input interface can still receive
+events.
 
 The system installer also installs `61-padmousinger-ds4.rules` for DualShock 4
 and DS4 Slim controllers (`054c:05c4` and `054c:09cc`, over USB or Bluetooth).

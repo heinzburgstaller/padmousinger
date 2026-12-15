@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import dataclasses
 import errno
 import logging
 import selectors
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
 
 from .config import ClickSource, Config
 from .errors import DeviceDisconnected, DeviceError, DeviceNotFound
-from .logic import AxisRange, MouseState
+from .logic import ActivationState, AxisRange, MouseState
 from .utils import (
     PROGRAM,
     UInput,
@@ -70,26 +72,17 @@ def input_device_paths() -> list[str]:
     return sorted(str(path) for path in Path("/dev/input").glob("event*"))
 
 
-def open_gamepad(config: Config) -> object:
-    """Open an explicit gamepad or discover the first compatible one."""
-    if config.device_path.lower() != "auto":
-        try:
-            device = evdev.InputDevice(config.device_path)
-        except OSError as exc:
-            if exc.errno in (errno.ENOENT, errno.ENODEV):
-                raise DeviceNotFound(
-                    f"Gamepad {config.device_path} is not available"
-                ) from exc
-            raise
-        try:
-            validate_gamepad(device, config)
-        except Exception:
-            device.close()
-            raise
-        return device
-
+def open_gamepads(
+    config: Config, *, known_paths: frozenset[str] = frozenset()
+) -> list[object]:
+    """Open every new compatible gamepad, or only an explicitly configured one."""
+    explicit = config.device_path.lower() != "auto"
+    paths = [config.device_path] if explicit else input_device_paths()
+    devices = []
     permission_error: PermissionError | None = None
-    for path in input_device_paths():
+    for path in paths:
+        if path in known_paths:
+            continue
         try:
             device = evdev.InputDevice(path)
         except PermissionError as exc:
@@ -98,9 +91,11 @@ def open_gamepad(config: Config) -> object:
             # "no gamepad" message.
             permission_error = exc
             continue
-        except OSError:
+        except OSError as exc:
+            if explicit and exc.errno in (errno.ENOENT, errno.ENODEV):
+                raise DeviceNotFound(f"Gamepad {path} is not available") from exc
             continue
-        if device.name == config.output_name:
+        if not explicit and device.name == config.output_name:
             device.close()
             continue
         try:
@@ -110,14 +105,27 @@ def open_gamepad(config: Config) -> object:
             permission_error = exc
         except (DeviceError, OSError):
             device.close()
+            if explicit:
+                raise
         else:
-            return device
+            devices.append(device)
+    if devices or known_paths:
+        return devices
     if permission_error is not None:
         raise permission_error
     raise DeviceNotFound(
         "No connected gamepad has all configured buttons and axes; "
         "run --list-devices and check the mapping"
     )
+
+
+def open_gamepad(config: Config) -> object:
+    """Open one gamepad for compatibility with single-device callers."""
+    devices = open_gamepads(config)
+    first = devices[0]
+    for device in devices[1:]:
+        device.close()
+    return first
 
 
 def wait_for_gamepad(config: Config, stop: threading.Event) -> object | None:
@@ -273,27 +281,249 @@ def _axis_state(
     return ranges, values
 
 
+@dataclasses.dataclass
+class _GamepadContext:
+    source_path: str
+    device: object
+    activation: ActivationState
+    grabbed: bool = False
+
+
+def _is_activation_event(config: Config, event: object) -> bool:
+    return (
+        getattr(event, "type", None) == ecodes.EV_KEY
+        and getattr(event, "code", None) in config.activation_buttons
+    )
+
+
+def _activate_gamepad(
+    context: _GamepadContext, config: Config, output: UInput
+) -> MouseState:
+    ranges, initial_values = _axis_state(context.device, config)
+    state = MouseState(config, ranges, initial_values)
+    try:
+        if config.grab_in_mouse_mode:
+            _set_gamepad_grab(context.device, True)
+            context.grabbed = True
+        state.activate(output)
+    except Exception:
+        try:
+            state.shutdown(output)
+        finally:
+            context.activation.reset()
+            if context.grabbed:
+                try:
+                    context.device.ungrab()
+                except (OSError, EOFError):
+                    pass
+                context.grabbed = False
+        raise
+    return state
+
+
+def _handle_gamepad_event(
+    context: _GamepadContext,
+    event: object,
+    contexts: dict[str, _GamepadContext],
+    owner: _GamepadContext | None,
+    state: MouseState | None,
+    config: Config,
+    output: UInput,
+    quiesce: Callable[[_GamepadContext], None],
+) -> tuple[_GamepadContext | None, MouseState | None]:
+    """Arbitrate activation and route output events from the owning gamepad."""
+    if not _is_activation_event(config, event):
+        if context is owner and state is not None:
+            state.handle_event(event, output)
+        return owner, state
+
+    was_active = context.activation.active
+    context.activation.handle_event(
+        event, allow_activation=owner is None or context is owner
+    )
+
+    if owner is not None:
+        if context is owner and was_active and not context.activation.active:
+            if state is not None:
+                state.shutdown(output)
+            # Events drained before the ungrab belong to the ending session.
+            # Fresh events arriving after this transition remain eligible.
+            quiesce(owner)
+            if owner.grabbed:
+                _set_gamepad_grab(owner.device, False)
+                owner.grabbed = False
+            LOG.info(
+                "Mouse mode deactivated by gamepad %s (%s)",
+                owner.device.path,
+                owner.device.name,
+            )
+            return None, None
+        return owner, state
+
+    if not was_active and context.activation.active:
+        new_state = _activate_gamepad(context, config, output)
+        for other in contexts.values():
+            if other is not context:
+                other.activation.reset()
+        LOG.info(
+            "Mouse mode activated by gamepad %s (%s)",
+            context.device.path,
+            context.device.name,
+        )
+        return context, new_state
+    return None, None
+
+
+def run_devices(config: Config, output: UInput, stop: threading.Event) -> None:
+    """Monitor all compatible gamepads and run one owner-scoped mouse session."""
+    selector = selectors.DefaultSelector()
+    contexts: dict[str, _GamepadContext] = {}
+    owner: _GamepadContext | None = None
+    state: MouseState | None = None
+    next_scan = 0.0
+    next_tick: float | None = None
+    previous_tick: float | None = None
+    reported_wait = False
+
+    def remove(context: _GamepadContext) -> None:
+        contexts.pop(context.source_path, None)
+        try:
+            selector.unregister(context.device.fd)
+        except (KeyError, ValueError, OSError):
+            pass
+        if context.grabbed:
+            try:
+                context.device.ungrab()
+            except (OSError, EOFError):
+                # Closing the evdev device is the grab-release fallback.
+                pass
+            context.grabbed = False
+        try:
+            context.device.close()
+        except OSError:
+            pass
+
+    def quiesce_nonowners(previous_owner: _GamepadContext) -> None:
+        """Drain a finished session's queues without allowing a handoff."""
+        for context in list(contexts.values()):
+            if context is previous_owner:
+                continue
+            try:
+                while (event := context.device.read_one()) is not None:
+                    if _is_activation_event(config, event):
+                        context.activation.handle_event(event, allow_activation=False)
+            except (DeviceDisconnected, OSError, EOFError) as exc:
+                LOG.warning("Gamepad disconnected: %s", exc)
+                remove(context)
+
+    try:
+        while not stop.is_set():
+            now = time.monotonic()
+            if now >= next_scan:
+                try:
+                    new_devices = open_gamepads(config, known_paths=frozenset(contexts))
+                except DeviceNotFound as exc:
+                    if not contexts and not reported_wait:
+                        LOG.info("%s; waiting for a gamepad", exc)
+                        reported_wait = True
+                else:
+                    for index, device in enumerate(new_devices):
+                        context = _GamepadContext(
+                            str(device.path), device, ActivationState(config)
+                        )
+                        try:
+                            selector.register(device.fd, selectors.EVENT_READ, context)
+                        except Exception:
+                            for pending in new_devices[index:]:
+                                try:
+                                    pending.close()
+                                except OSError:
+                                    pass
+                            raise
+                        contexts[context.source_path] = context
+                        LOG.info("Discovered gamepad %s (%s)", device.path, device.name)
+                    if contexts:
+                        reported_wait = False
+                next_scan = time.monotonic() + DEVICE_RETRY_SECONDS
+
+            now = time.monotonic()
+            deadline = next_scan
+            if state is not None and next_tick is not None:
+                deadline = min(deadline, next_tick)
+            timeout = min(max(0.0, deadline - now), config.tick_interval)
+            ready = selector.select(timeout)
+            # Consume pending non-owner activation attempts before an owner
+            # deactivation/disconnect in the same readiness batch. Otherwise
+            # stale queued events could look like a fresh handoff request.
+            ready.sort(key=lambda item: item[0].data is owner)
+            for key, _ in ready:
+                context = key.data
+                if contexts.get(context.source_path) is not context:
+                    continue
+                try:
+                    while True:
+                        event = context.device.read_one()
+                        if event is None:
+                            break
+                        owner, state = _handle_gamepad_event(
+                            context,
+                            event,
+                            contexts,
+                            owner,
+                            state,
+                            config,
+                            output,
+                            quiesce_nonowners,
+                        )
+                        if state is None:
+                            next_tick = None
+                            previous_tick = None
+                        elif next_tick is None:
+                            next_tick = time.monotonic()
+                            previous_tick = None
+                except DeviceDisconnected as exc:
+                    LOG.warning("%s", exc)
+                except (OSError, EOFError) as exc:
+                    LOG.warning("Gamepad disconnected: %s", exc)
+                else:
+                    continue
+
+                if owner is context:
+                    if state is not None:
+                        state.shutdown(output)
+                    # Quiesce before closing the owner and exposing an idle session.
+                    quiesce_nonowners(context)
+                    owner = None
+                    state = None
+                    next_tick = None
+                    previous_tick = None
+                remove(context)
+
+            now = time.monotonic()
+            if state is not None and next_tick is not None and now >= next_tick:
+                elapsed = (
+                    config.tick_interval
+                    if previous_tick is None
+                    else now - previous_tick
+                )
+                previous_tick = now
+                state.tick(output, elapsed)
+                next_tick = now + config.tick_interval
+    finally:
+        try:
+            if state is not None:
+                state.shutdown(output)
+        finally:
+            try:
+                for context in list(contexts.values()):
+                    remove(context)
+            finally:
+                selector.close()
+
+
 def run_daemon(config: Config, stop: threading.Event) -> None:
     output = create_output(config)
     try:
-        while not stop.is_set():
-            device = wait_for_gamepad(config, stop)
-            if device is None:
-                break
-            state: MouseState | None = None
-            try:
-                ranges, initial_values = _axis_state(device, config)
-                state = MouseState(config, ranges, initial_values)
-                LOG.info("Using gamepad %s (%s)", device.path, device.name)
-                run_device(device, state, output, stop)
-            except DeviceDisconnected as exc:
-                LOG.warning("%s", exc)
-            finally:
-                if state is not None:
-                    state.shutdown(output)
-                device.close()
-            if not stop.is_set():
-                LOG.info("Gamepad processing stopped; waiting to reconnect")
-                stop.wait(DEVICE_RETRY_SECONDS)
+        run_devices(config, output, stop)
     finally:
         output.close()

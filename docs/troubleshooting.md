@@ -22,27 +22,39 @@ unadvertised when another source in the same `|` group is present.
 ## Common issues
 
 - **No gamepad found:** check `--list-devices`, the configured mapping, USB or
-  Bluetooth connection, and service logs. The daemon waits for a compatible
-  device at boot and reconnects after disconnects.
+  Bluetooth connection, and service logs. Automatic mode monitors every fully
+  compatible gamepad; an explicit path monitors only that device. Hotplug
+  rescans run roughly every 2 seconds, and the daemon reconnects after
+  disconnects.
 - **A required button is missing:** inspect the pad with `evtest`; use a
   `BTN_* | ABS_*` click group when different controllers expose the same trigger
   as a digital button or an analog axis. At least one alternative must be
-  available.
+  available. Enabled optional keyboard/mouse mapping sources must also be
+  advertised by each fully compatible gamepad.
+- **Another gamepad cannot activate or control mouse mode:** the first gamepad
+  to complete the chord while idle owns the one global session, and only that
+  owner controls or deactivates it. Check the logs for the active controller.
+  Other pads remain ungrabbed and are ignored, and their activation attempts
+  are not queued. After deactivation or an owner disconnect, make a fresh full
+  chord; an already-held chord does not automatically take over. Use an explicit
+  path or `--device` to pin one gamepad.
 - **Permission denied:** use the default root service or configure
   [udev and group access](installation.md#optional-non-root-operation) for both
   the gamepad and `/dev/uinput`.
-- **Cannot grab the gamepad:** another process may hold its exclusive grab.
-  Stop the conflicting input remapper, or set `grab_in_mouse_mode = false` if
-  simultaneous gamepad and mouse input is intentional.
-- **Gamepad input still reaches an application:** check that grabbing is
-  enabled and review the service logs. Activation-boundary events can precede
-  the grab, and separate input interfaces are not covered. For a DS4, also check
-  the installed hidraw rule and restart/reconnect guidance below. Other
-  hidraw/HIDAPI controller types are not covered. See
-  [grabbing and limitations](controls.md#grabbing-and-limitations).
-- **An application retains a stuck gamepad control:** dynamic grabbing does not
-  replay releases or axis centering hidden during the grab. Press/release or
-  recenter the affected control again after leaving mouse mode.
+- **Cannot grab the gamepad:** another process may hold an exclusive grab on the
+  active owner. Only the owner is grabbed; other pads remain ungrabbed. Stop the
+  conflicting input remapper, or set `grab_in_mouse_mode = false` if simultaneous
+  owner gamepad and mouse input is intentional.
+- **Gamepad input still reaches an application:** only the active owner is
+  grabbed; non-owning pads intentionally remain available to applications. Check
+  that grabbing is enabled and review the service logs for the active controller.
+  Activation-boundary events can precede the grab, and separate input interfaces
+  are not covered. For a DS4, also check the installed hidraw rule and
+  restart/reconnect guidance below. Other hidraw/HIDAPI controller types are not
+  covered. See [grabbing and limitations](controls.md#grabbing-and-limitations).
+- **An application retains a stuck gamepad control:** dynamic grabbing of the
+  owner does not replay releases or axis centering hidden during the grab.
+  Press/release or recenter the affected control again after leaving mouse mode.
 - **A configured keyboard control is rejected:** check that its source is not
   also an activation/click button or pointer axis, and that no target key is
   assigned more than once.
@@ -97,8 +109,9 @@ To verify the evdev grab independently, run a second observer without `--grab`:
 sudo evtest /dev/input/eventX
 ```
 
-New stick and button events should reach that observer while mouse mode is
-inactive and stop after the activation-boundary events when it becomes active.
-If this observer stops but Big Picture still reacts, Steam is still using a
-different input path. Recenter sticks and release buttons after deactivation to
-clear any state retained across the dynamic grab.
+For the gamepad that owns mouse mode, new stick and button events should reach
+that observer while mouse mode is inactive and stop after the
+activation-boundary events when it becomes active. If this observer stops but
+Big Picture still reacts, Steam is still using a different input path. Recenter
+sticks and release buttons after deactivation to clear any state retained across
+the dynamic grab.

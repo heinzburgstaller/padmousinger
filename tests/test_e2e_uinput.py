@@ -392,6 +392,276 @@ device_name = {output_name}
     assert process.returncode == 0
 
 
+def test_real_daemon_multi_gamepad_mouse_mode_handoff(tmp_path):
+    suffix = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    source_names = (
+        f"padmousinger-test-multi-first-{suffix}",
+        f"padmousinger-test-multi-second-{suffix}",
+    )
+    output_name = f"padmousinger-test-multi-mouse-{suffix}"
+    sources = []
+    source_paths = []
+    observers = []
+    process = None
+    output = None
+    try:
+        # Create both controllers before starting auto-discovery. The second one
+        # deliberately takes ownership first, rather than relying on scan order.
+        for source_name in source_names:
+            sources.append(
+                UInput(
+                    {
+                        ecodes.EV_KEY: list(ACTIVATION)
+                        + [ecodes.BTN_TR, ecodes.BTN_TR2],
+                        ecodes.EV_ABS: [
+                            (
+                                ecodes.ABS_RX,
+                                evdev.AbsInfo(0, -32768, 32767, 0, 0, 0),
+                            ),
+                            (
+                                ecodes.ABS_RY,
+                                evdev.AbsInfo(0, -32768, 32767, 0, 0, 0),
+                            ),
+                        ],
+                    },
+                    name=source_name,
+                )
+            )
+        for source_name in source_names:
+            source_info = find_device(source_name)
+            source_paths.append(source_info.path)
+            source_info.close()
+
+        config_path = tmp_path / "multi-gamepad-e2e.ini"
+        config_path.write_text(
+            f"""
+[device]
+path = auto
+grab_in_mouse_mode = true
+[mapping]
+activation_mode = hold
+activation_buttons = BTN_THUMBR, BTN_WEST, BTN_SOUTH, BTN_NORTH, BTN_EAST
+move_x_axis = ABS_RX
+move_y_axis = ABS_RY
+left_click_button = BTN_TR
+right_click_button = BTN_TR2
+[movement]
+deadzone = 0
+speed = 600
+updates_per_second = 60
+[keyboard]
+button_map =
+axis_map =
+[mouse]
+axis_map =
+[output]
+device_name = {output_name}
+""",
+            encoding="utf-8",
+        )
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                str(ROOT / "padmousinger.py"),
+                "--config",
+                str(config_path),
+            ],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        output = find_device(output_name)
+        output.grab()
+        drain(output)
+        # Allow the daemon to discover both sources before injecting events.
+        time.sleep(0.2)
+        for source_path in source_paths:
+            observers.append(evdev.InputDevice(source_path))
+        for observer in observers:
+            drain(observer)
+        first, second = sources
+        first_observer, second_observer = observers
+
+        # The second-created source activates hold mode and produces real REL
+        # events. Its pre-grab events are drained before checking suppression.
+        for button in ACTIVATION:
+            emit(second, ecodes.EV_KEY, button, 1)
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 32767)
+        wait_for_event(
+            output,
+            lambda event: (
+                event.type == ecodes.EV_REL
+                and event.code == ecodes.REL_X
+                and event.value > 0
+            ),
+        )
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 0)
+        time.sleep(0.1)
+        drain(second_observer)
+        drain(output)
+
+        # A complete chord, movement, and click from the first source must all
+        # be ignored. Its observer proves that this source remains ungrabbed.
+        for button in ACTIVATION:
+            emit(first, ecodes.EV_KEY, button, 1)
+        wait_for_key(first_observer, ACTIVATION[-1], 1)
+        emit(first, ecodes.EV_ABS, ecodes.ABS_RX, 32767)
+        emit(first, ecodes.EV_KEY, ecodes.BTN_TR, 1)
+        emit(first, ecodes.EV_KEY, ecodes.BTN_TR, 0)
+        wait_for_event(
+            first_observer,
+            lambda event: (
+                event.type == ecodes.EV_ABS
+                and event.code == ecodes.ABS_RX
+                and event.value == 32767
+            ),
+        )
+        wait_for_key(first_observer, ecodes.BTN_TR, 0)
+        time.sleep(0.15)
+        inactive_events = drain(output)
+        assert not any(
+            event.type in (ecodes.EV_REL, ecodes.EV_KEY) for event in inactive_events
+        ), "Inactive gamepad chord, axis, and click must not emit output"
+
+        # The second source still owns mode, and its new post-boundary axis
+        # events reach the output without reaching its own observer.
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 32767)
+        wait_for_event(
+            output,
+            lambda event: (
+                event.type == ecodes.EV_REL
+                and event.code == ecodes.REL_X
+                and event.value > 0
+            ),
+        )
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 0)
+        time.sleep(0.1)
+        active_source_events = drain(second_observer)
+        assert not any(
+            event.type in (ecodes.EV_KEY, ecodes.EV_ABS)
+            for event in active_source_events
+        ), "Only the gamepad that owns mouse mode may be grabbed"
+        drain(output)
+
+        # Fully release the ignored first-pad chord before attempting a fresh
+        # handoff later. Even these releases must not deactivate the owner.
+        emit(first, ecodes.EV_ABS, ecodes.ABS_RX, 0)
+        for button in ACTIVATION:
+            emit(first, ecodes.EV_KEY, button, 0)
+        wait_for_key(first_observer, ACTIVATION[-1], 0)
+        time.sleep(0.1)
+        assert not any(
+            event.type in (ecodes.EV_REL, ecodes.EV_KEY) for event in drain(output)
+        ), "Releasing an ignored chord must not emit output"
+
+        # A click from the second source confirms that the first source's chord
+        # and releases did not steal ownership or deactivate mouse mode.
+        emit(second, ecodes.EV_KEY, ecodes.BTN_TR, 1)
+        wait_for_key(output, ecodes.BTN_LEFT, 1)
+        assert not any(
+            event.type in (ecodes.EV_KEY, ecodes.EV_ABS)
+            for event in drain(second_observer)
+        ), "The second gamepad must remain grabbed until its chord is released"
+
+        # Releasing the owner's chord synthesizes button-up for its held click.
+        # A subsequent physical release must reach its observer after ungrab.
+        emit(second, ecodes.EV_KEY, ACTIVATION[0], 0)
+        wait_for_key(output, ecodes.BTN_LEFT, 0)
+        time.sleep(0.1)
+        for button in ACTIVATION[1:]:
+            emit(second, ecodes.EV_KEY, button, 0)
+        emit(second, ecodes.EV_KEY, ecodes.BTN_TR, 0)
+        wait_for_key(second_observer, ecodes.BTN_TR, 0)
+        drain(first_observer)
+        drain(second_observer)
+        drain(output)
+
+        # With every attempted chord released, a fresh first-pad chord takes
+        # ownership. Negative movement distinguishes it from earlier traffic.
+        for button in ACTIVATION:
+            emit(first, ecodes.EV_KEY, button, 1)
+        emit(first, ecodes.EV_ABS, ecodes.ABS_RX, -32768)
+        wait_for_event(
+            output,
+            lambda event: (
+                event.type == ecodes.EV_REL
+                and event.code == ecodes.REL_X
+                and event.value < 0
+            ),
+        )
+        emit(first, ecodes.EV_ABS, ecodes.ABS_RX, 0)
+        time.sleep(0.1)
+        drain(first_observer)
+        drain(output)
+
+        # Prove the grab handed off: new first-pad events are suppressed, while
+        # second-pad events reach its observer and no longer produce output.
+        emit(first, ecodes.EV_KEY, ecodes.BTN_TR, 1)
+        wait_for_key(output, ecodes.BTN_LEFT, 1)
+        assert not any(
+            event.type in (ecodes.EV_KEY, ecodes.EV_ABS)
+            for event in drain(first_observer)
+        ), "The first gamepad must be grabbed after the ownership handoff"
+        emit(first, ecodes.EV_KEY, ecodes.BTN_TR, 0)
+        wait_for_key(output, ecodes.BTN_LEFT, 0)
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 32767)
+        wait_for_event(
+            second_observer,
+            lambda event: (
+                event.type == ecodes.EV_ABS
+                and event.code == ecodes.ABS_RX
+                and event.value == 32767
+            ),
+        )
+        emit(second, ecodes.EV_ABS, ecodes.ABS_RX, 0)
+        wait_for_event(
+            second_observer,
+            lambda event: (
+                event.type == ecodes.EV_ABS
+                and event.code == ecodes.ABS_RX
+                and event.value == 0
+            ),
+        )
+        time.sleep(0.15)
+        assert not any(
+            event.type in (ecodes.EV_REL, ecodes.EV_KEY) for event in drain(output)
+        ), "The previous owner must remain inactive after the handoff"
+    finally:
+        if process is not None:
+            if process.poll() is None:
+                process.terminate()
+            try:
+                logs, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                logs, _ = process.communicate(timeout=5)
+            if process.returncode != 0:
+                print(logs)
+        if output is not None:
+            try:
+                output.ungrab()
+            except OSError:
+                pass
+            output.close()
+        for observer in observers:
+            observer.close()
+        for source in sources:
+            for button in ACTIVATION + (ecodes.BTN_TR, ecodes.BTN_TR2):
+                try:
+                    emit(source, ecodes.EV_KEY, button, 0)
+                except OSError:
+                    pass
+            for axis in (ecodes.ABS_RX, ecodes.ABS_RY):
+                try:
+                    emit(source, ecodes.EV_ABS, axis, 0)
+                except OSError:
+                    pass
+            source.close()
+
+    assert process.returncode == 0
+
+
 def test_real_daemon_keyboard_mappings_repeat_and_cleanup(tmp_path):
     suffix = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
     source_name = f"padmousinger-test-keyboard-gamepad-{suffix}"

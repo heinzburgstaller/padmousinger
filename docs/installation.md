@@ -115,13 +115,16 @@ python3 ./padmousinger.py --device /dev/input/by-id/YOUR-PAD \
   --config ./padmousinger.ini --verbose
 ```
 
-`--device` overrides `device.path` for that invocation.
+`--device` overrides `device.path` for that invocation and pins padmousinger to
+that single gamepad. By contrast, `device.path = auto` monitors all fully
+compatible gamepads; see
+[automatic discovery](configuration.md#automatic-discovery-and-configuration-validation).
 
 ## Optional non-root operation
 
 The supplied udev rule grants the `input` group access to `/dev/uinput`. Your
-user also needs read access to the source gamepad, commonly through the same
-group:
+user also needs read access to each source gamepad used by automatic discovery,
+or to the pinned gamepad, commonly through the same group:
 
 ```bash
 sudo install -m 644 99-padmousinger-uinput.rules \
